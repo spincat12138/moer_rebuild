@@ -1,0 +1,161 @@
+<!DOCTYPE HTML>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+        <title>摩尔勇士 - 淘米网</title>
+        <link rel="Shortcut Icon" type="image/x-icon" href="http://game-res.61.com/hero/index/images/favicon.ico?v=0929" />
+        <meta name="keywords" content="摩尔勇士,淘米摩尔勇士,摩尔勇士官网,摩尔勇士博客,摩尔勇士论坛" />
+        <meta name="description" content="摩尔勇士(hero.61.com) ——摩尔庄园系列第二部，是淘米公司专为中国6-14岁儿童创作的奇幻冒险虚拟社区。每个孩子穿越时空，来到一千年前的摩尔庄园，为建立充满正义、和平和友爱的世界展开冒险，整个冒险过程充满智慧和挑战，奇幻的故事，精美的画面，构筑一个美妙的童年梦想。" />
+        <!--[if IE 9 ]>
+	<meta name="application-name" content="摩尔勇士 - 淘米网" />
+	<meta name="msapplication-tooltip" content="摩尔勇士 - 淘米网" />
+	<meta name="msapplication-navbutton-color" content="#ff9933" />
+	<meta name="msapplication-task" content="name=摩尔庄园;action-uri=http://www.51mole.com/;icon-uri=http://game-res.61.com/mole/index/images/favicon.ico?v=0929" />
+	<meta name="msapplication-task" content="name=赛尔号;action-uri=http://www.51seer.com/;icon-uri=http://game-res.61.com/seer/index/images/favicon.ico?v=0929" />
+	<meta name="msapplication-task" content="name=赛尔号2;action-uri=http://seer2.61.com/;icon-uri=http://game-res.61.com/seer2/index/images/favicon.ico?v=0929" />
+	<meta name="msapplication-task" content="name=功夫派;action-uri=http://gf.61.com/;icon-uri=http://game-res.61.com/gf/index/images/favicon.ico?v=0929" />
+	<meta name="msapplication-task" content="name=小花仙;action-uri=http://hua.61.com/;icon-uri=http://game-res.61.com/hua/index/images/favicon.ico?v=0929" />
+	<![endif]-->
+        <link rel="stylesheet" href="http://game-res.61.com/common/v2/css/public_rel_20120405.css" />
+        <base target="_blank" />
+        <script type="text/javascript">
+            function addBookmark(title,url) {
+                if(window.sidebar) {
+                    window.sidebar.addPanel(title, url,"");
+                }else if(window.external && ('AddFavorite' in window.external)) {
+                    window.external.AddFavorite(url, title);
+                }else {
+                    alert('请使用 Ctrl+D 添加到收藏夹');
+                }
+            }
+            function getSessionID() {
+                var params = getUrlParams() ;
+                var sid = params['sid'] ;
+                return sid;
+            }
+            function getSign() {
+                var params = getUrlParams() ;
+                var sign = params['sign'] ;
+                return sign;
+            }
+            function getUrlParams() {
+                var args = new Object();
+                var query = location.search.substring(1);
+                var pairs = query.split("&");
+
+                for(var i = 0; i < pairs.length; i++) {
+                    var pos = pairs[i].indexOf('=');
+                    if(pos == -1) {
+                        continue;
+                    }
+
+                    var argname = pairs[i].substring(0,pos);
+                    var value = pairs[i].substring(pos + 1);
+                    args[argname] = unescape(value);
+                }
+                if(window.session) {
+                    args['sid'] = window.session;
+                }
+                return args;
+            }
+            function getHostname(){
+                if(self != top){
+                    var tmp = document.createElement('a');
+                    tmp.href = document.referrer;
+                    return tmp.hostname;
+                }else{
+                    return location.hostname;
+                }
+            }
+        </script>
+    </head>
+    <body>
+        <a class="v61_link" href="http://v.61.com/" title="淘米视频">淘米视频</a>
+        <a class="v61_link" href="http://v.61.com/seer/" title="赛尔号动画片">赛尔号动画片</a>
+        <a class="v61_link" href="http://v.61.com/mole/" title="摩尔庄园第二季">摩尔庄园第二季</a>
+        <a class="v61_link" href="http://mama.61.com/" title="淘米妈妈 儿童应用大全">淘米妈妈 儿童应用大全</a>
+        <a class="v61_link" href="http://mama.61.com/iphone/1/3-1-1-1.html" title="儿童歌曲大全">儿童歌曲大全</a>
+        <a class="v61_link" href="http://v.61.com/" title="动画片大全">动画片大全</a>
+        <a class="v61_link" href="http://v.61.com/" title="好看的动漫">好看的动漫</a>
+        <a class="v61_link" href="http://v.61.com/zt/yjdwb" title="妖精的尾巴">妖精的尾巴</a>
+        <a class="v61_link" href="http://v.61.com/comic/2337" title="火影忍者">火影忍者</a>
+        <a class="v61_link" href="http://v.61.com/zt/sdsxs" title="圣斗士星矢Ω">圣斗士星矢Ω</a>
+        <a class="v61_link" href="http://seer.61.com" title="赛尔号">赛尔号</a>
+        <a class="v61_link" href="http://mole2.61.com" title="摩尔庄园2">摩尔庄园2</a>
+        <script type="text/javascript">
+            document.write('<script type="text/javascript" src="http://game-res.61.com/common/v2/js/game-topbar.js?v='+ Math.random() +'"><\/script>');
+        </script>
+        <div class="container">
+            <div id="myFlashBox" class="flash_main">
+                <div id="flashcontent">
+                    <object width="800" height="560" id="mymovie" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" codebase="http://fpdownload.macromedia.com/get/flashplayer/current/swflash.cab#version=10,0,0,0">
+                        <param name="movie" value="Close.swf"/>
+                        <param name="bgcolor" value="#FFFFFF" />
+                        <param name="quality" value="high"/>
+                        <param name="allowFullScreen" value="true" />
+                        <param name="allowScriptAccess" value="always"/>
+                        <param name="swliveconnect" value="true"/>
+                        <embed type="application/x-shockwave-flash" allowFullScreen="true" swliveconnect="true" quality="high" width="800" height="560" allowScriptAccess="always" name="mymovie" pluginspage="http://www.macromedia.com/go/getflashplayer" src="Close.swf"  bgcolor="#FFFFFF"></embed>
+                    </object>
+                </div>
+            </div>
+            <div id="j_notice" class="game_notice">
+                <span class="notice_msg"></span>
+            </div>
+
+            <div id="J_iframeBanner" class="iframe_banner"></div>
+            
+            <div class="product_link">
+                <a href="javascript:void(0);" title="收藏摩尔勇士" id="j_addFav2">收藏摩尔勇士</a>
+                <a href="http://blog.61.com/hero/" title="摩尔勇士博客">摩尔勇士博客</a>
+				<a href="http://pay.61.com/buy/payType?type=cardpay&pos=bottom" title="米币充值">米币充值</a>
+				<a href="http://pay.61.com/service?pos=bottom" title="开通超时空勇士">开通超时空勇士</a>
+                <a href="http://get.adobe.com/cn/flashplayer/" title="Flash下载">Flash下载</a>
+            </div>
+        </div>
+
+        <div class="footer cf">
+            <a href="http://www.taomee.com/" class="ft_logo" title="淘米">Taomee 淘米</a>
+            <div class="ft_remark">
+                <p class="ft_link">
+                    <a href="http://www.taomee.com/info/" title="关于淘米">关于淘米</a><i class="divide">|</i>
+                    <a href="http://www.taomee.com/contact/" title="联系我们">联系我们</a><i class="divide">|</i>
+                    <a href="http://www.taomee.com/hr/tech/" title="淘米招聘">淘米招聘</a><i class="divide">|</i>
+                    <a href="http://www.61.com/about/parents.html" title="父母须知">父母须知</a><i class="divide">|</i>
+                    <a href="http://www.61.com/about/children.html" title="儿童安全上网">儿童安全上网</a><i class="divide">|</i>
+                    <a href="http://www.61.com/about/green.html" title="绿色宣言">绿色宣言</a><i class="divide">|</i>
+                    <a href="http://www.61.com/about/feedback.html#tab=1" title="意见反馈">意见反馈</a><i class="divide">|</i>
+                    <a href="http://service.61.com/" title="淘米客服">淘米客服</a>
+                </p>
+                <p>增值电信业务许可经营证：沪B2-20090070&nbsp;&nbsp;&nbsp;&nbsp;文网文[2009]093号&nbsp;&nbsp;&nbsp;&nbsp;沪新出科数[2011]45号&nbsp;&nbsp;&nbsp;&nbsp;服务热线：021-61130888</p>
+                <p>抵制不良游戏&nbsp;&nbsp;拒绝盗版游戏&nbsp;&nbsp;注意自我保护&nbsp;&nbsp;谨防受骗上当&nbsp;&nbsp;适度游戏益脑&nbsp;&nbsp;沉迷游戏伤身&nbsp;&nbsp;合理安排时间&nbsp;&nbsp;享受健康生活</p>
+                <p>上海淘米网络科技有限公司 Copyright&copy;2008-2012 TaoMee Inc. All Rights Reserved</p>
+            </div>
+            <a href="http://www.61.com/about/green.html" class="logo_green" title="绿色宣言">绿色宣言</a>
+            <a href="http://sh.cyberpolice.cn/" class="logo_netpolice" title="上海网警">上海网警</a>
+        </div>        
+        <script type="text/javascript" src="http://game-res.61.com/common/v2/js/main_rel_20120109.js"></script>
+        <script type="text/javascript">
+            window.onload = function(){
+                setTimeout(function(){
+                    //载入iframe banner
+                    document.getElementById('J_iframeBanner').innerHTML = '<iframe width="975" height="240" allowTransparency="true" frameborder="0" scrolling="no" src="http://game-res.61.com/common/v2/html/banner_rel_20120109_seer.html?game=hero&v='+ window.banner_version +'" width="960" height="70" ></iframe>';
+                    //获取滚动ad文字
+                    noticeRotate("res/xml/adText.xml?v="+Math.random());
+                },4000)
+            }
+        </script>
+        <script type="text/javascript">
+            var _gaq = _gaq || [];
+            _gaq.push(['_setAccount', 'UA-12104138-19']);
+            _gaq.push(['_trackPageview']);
+
+            (function() {
+                var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+                ga.src = 'http://game-res.61.com/common/index/js/ga.js';
+                var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+            })();
+        </script>
+    </body>
+</html>

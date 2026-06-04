@@ -1,0 +1,24 @@
+<config>
+	<!--服务器配置-->
+	<httpConfig>
+		<http url="http://herologin.61.com/ip.txt"/>
+	</httpConfig>
+
+	<ipConfig>
+		<Email ip="183.60.209.149" port="80"/>
+		<DirSer ip="183.60.209.149" port="80"/>
+		<SubServer ip="183.60.209.149" port="80"/>
+		
+		<RegistSer ip="10.1.1.5" port="3200"/>
+		<http url="http://herologintel.61.com/ip.txt"/>
+	</ipConfig>
+
+	<ipConfig2>
+		<Email ip="125.39.236.66" port="80"/>
+		<DirSer ip="125.39.236.66" port="80"/>
+		<SubServer ip="125.39.236.66" port="80"/>
+		
+		<RegistSer ip="10.1.1.5" port="3200"/>
+		<http url="http://herologincnc.61.com/ip.txt"/>
+	</ipConfig2>
+</config>

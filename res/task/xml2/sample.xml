@@ -1,0 +1,117 @@
+<Task ID="10005" Memo="从面包店取回生日蛋糕，小事一桩！☆【贝多罗面包店】在【王国南街】" TargetMap="11213">
+	<BoardInfo PageType="2" Title="国王悬赏令1" Content="王国附近出没频繁，王国悬赏高额星豆维护治安。">
+	</BoardInfo>
+  
+  	<Procedure>
+		<Step ID="1" ParentList="0" ParentCost="0" SubmitFailStep="2" NotKeyStep="Y" SkipList="34" >
+				<!-- ParentList:父步骤列表， ParentCost：所需父步骤数，
+					SubmitFailStep：提交节点、接受任务、提交buffer错误时跳转到,
+					如果SubmitFailStep缺省，或者SubmitFailStep="0"，遇到提交失败会回退到最后记录的Step,一般的Step上也可以配，一般的Step完成会提交Buffer，但是一般的Step不太会提交错误 
+					SkipList="" （代替原有skiponChild，★配置方式有改变，详见10059，step17）
+					-->
+			<Condition>
+				<Person Level="5" Equipment="1002, 1003" Career="2" CareerLevel="2" Title="1025" Team="IN" />
+				<Pet Follow="Y" Type="1002" Level="5" Grow="200" /><!-- [可多项]Pet Fllow="Y" 玩家精灵跟随状态；Type=""精灵种类；Level=""精灵等级；Grow=""精灵成长-->
+				<Time Hour="10-12, 18-20" />		<!--[可多项]-->
+				<Week Day="0, 1, 2, 3, 4, 5, 6" />		<!--[可多项]-->
+				<Item ID="103" Count="1" />		<!--[可多项]-->
+				<ItemExpend ID="106" Count="10" />		<!--[可多项]-->
+				<Battle ID="21103" Count="3" />		<!--[可多项]-->
+				<Skill ID="102" Times="6" />		<!--[可多项] Times=0或者缺省表示不对该技能使用次数作限制-->
+				<Buffer Sta1="a1" Sta2="hh" Sta3="n8" /> <!-- Sta1、Sta2、Sta3的值是不多于两个字符的字符串 -->
+			</Condition>
+			<!-- ConditionType有三种类型：IN、OUT和NONE（缺省），IN表示满足条件时执行，OUT表示不满足条件时执行，NONE表述忽略条件总是执行 -->
+			<Event ConditionType="IN" Memo="看看蛋糕的情况吧" TargetMap="11213" TargetObj="66" TargetPos="120, 220" TargetName="老板娘">
+				<Trigger>
+					<Item Type="NPC_OPTION" MapID="11102" ObjID="18" TaskOption="生日蛋糕做好了吗?" />
+					<Item Type="OBJ_CLICK" MapID="11102" ObjID="18" />
+					<Item Type="ENTER_MAP" MapID="11102" />
+					<Item Type="BOARD_ACCEPT" />
+					<Item Type="BOARD_SUBMIT" />
+					<Item Type="GDOC_ACCEPT" />
+					<Item Type="VOID" />
+				</Trigger>
+				<Action Type="TALK" ReLaunchObjID="18"> <!-- ReLaunchObjID(未启用) 对话未完成关闭orF5，可从这个断开的场景的obj开始触发对话 -->
+					<Msg NpcID="18" ImageID="5" Info="那个戒指是贝利先生特别嘱咐的...绝对不能遗失" />
+            		<Msg NpcID="18" ImageID="5" Info="【@nick】快点从淘气的【电波兔】那里夺回戒指吧!" />
+                    <Option Info="使命必达！" NotUpdateBuffer="Y" NextStep="2" SkipTrigger="Y" StepOver="Y" RightUp="Y" />
+                    				   <!-- NotUpdateBuffer:不更新Buffer， NextStep：强制跳转，SkipTrigger：忽略下一个Trigger，StepOver：步骤结束标志，RightUp：当前Action马上返回 -->
+                    				   <!-- 一个步骤只有执行了带有StepOver的Action后才会正常结束 -->
+                    <Option Info="不要找我" TalkOver="Y" />
+            	</Action>
+    			<Action Type="MOVIE" Url="task_1_1.swf" MapLevel="UP" Pos="-556,30" IsModule="Y" /> 
+    			<Action Type="MOVIE" Url="task_1_1.swf" MapLevel="CONTENT" Pos="-556,30" Params="abc" RightUp="Y" /><!-- MapLevel="CONTENT" 表示动画在【内容层】播放，层级参照场景fla源文件内层级关系-->
+    			<Action Type="MOVIE" Url="task_1_1.swf" MapLevel="TASK" Pos="-556,30" Params="abc"  /><!-- MapLevel="TASK" 表示动画在【任务层】播放，层级最高。并且以玩家来定坐标-->	
+    			<Action Type="MOVIE" Url="task_1_1.swf" MapLevel="TOP" Pos="-556,30" IsModule="Y" />  <!-- IsModule="Y"表示Module类movie-->					
+
+  				<Action Type="COMMAND" Command="OPEN_PANEL" Params="BUY_BREAD, 26" />  <!-- 打开面板 -->
+    			<Action Type="COMMAND" Command="BATTLE" Params="101" />  <!-- 触发战斗 -->
+   				<Action Type="COMMAND" Command="OUTPUT_ITEM_1" Params="51" />  <!-- 输出临时物品1 -->
+   				<Action Type="COMMAND" Command="OUTPUT_ITEM_2" Params="51" />  <!-- 输出临时物品2 -->
+   				<Action Type="COMMAND" Command="OUTPUT_ITEM_3" Params="51" />  <!-- 输出临时物品3 -->
+   				<Action Type="COMMAND" Command="REJECT_ITEM" Params="51" />  <!-- 回收临时物品 -->
+   				<Action Type="COMMAND" Command="ADD_MAP_OBJ_1" Params="11102, 50012" />  <!-- 添加场景临时物品1 -->
+   				<Action Type="COMMAND" Command="ADD_MAP_OBJ_2" Params="11102, 50012" />  <!-- 添加场景临时物品2 -->
+   				<Action Type="COMMAND" Command="ADD_MAP_OBJ_3" Params="11102, 50012" />  <!-- 添加场景临时物品3 -->
+   				<Action Type="COMMAND" Command="REMOVE_MAP_OBJ" Params="11102, 50012" />  <!-- 删除场景临时物品 -->
+     			<Action Type="COMMAND" Command="SET_STA_1" Params="a2" />  <!-- 设置临时状态1 -->
+    			<Action Type="COMMAND" Command="SET_STA_2" Params="f5" />  <!-- 设置临时状态2 -->
+    			<Action Type="COMMAND" Command="SET_STA_3" Params="kk" />  <!-- 设置临时状态3 -->
+   				<Action Type="COMMAND" Command="SET_STA_LIST" Params="3, kk, f5, a2, b3" />  <!-- 列表随机方式设置状态，将临时状态3设置成kk,f5,a2,b3随机其中之一 -->
+   				<Action Type="COMMAND" Command="SET_STA_RANGE" Params="3, -5, 20" />  <!-- 范围随机方式设置状态（仅支持数值范围），将临时状态3设置成-5到20之间的一个随机整数 -->
+   				<Action Type="COMMAND" Command="REGISTER_MAP" />  <!-- 记录原场景 -->
+   				<Action Type="COMMAND" Command="RESTORE_MAP" />  <!-- 回到原场景 -->
+   				<Action Type="COMMAND" Command="CHANGE_MAP" Params="11103, 1" />  <!-- 切换场景 -->
+   				<Action Type="COMMAND" Command="REGISTER_SELF_POS" />  <!-- 记录主角原位置 -->
+    			<Action Type="COMMAND" Command="RESTORE_SELF_POS" />  <!-- 回到主角原位置 -->
+    			<Action Type="COMMAND" Command="WALK_TO_POS" Params="200, 126" />  <!-- 主角行走到指定位置 -->
+    			<Action Type="COMMAND" Command="RESTORE_CAMERA" />  <!-- 镜头回到主角 -->
+    			<Action Type="COMMAND" Command="ROLL_CAMERA" Params="120, 360" />  <!-- 移动镜头到指定位置 -->
+    			<Action Type="COMMAND" Command="BGM_MUTE" />  <!-- 背景音乐静音 -->
+    			<Action Type="COMMAND" Command="BGM_NORMAL" />  <!-- 背景音乐正常播放 -->
+    			<Action Type="COMMAND" Command="DELAY" Params="3000" />  <!-- 延时 -->
+    			<Action Type="COMMAND" Command="NOTHING" />  <!-- 不做任何事情 -->
+				<Action Type="COMMAND" Command="STOP_STEP" />  <!-- 任务停留在这一步 -->
+				<Action Type="COMMAND" Command="GOTO_AND_STOP" Params="11102, 12, 2" />  <!-- 地图物品跳帧，参数（地图ID, 物品ID, 第几帧） -->
+            </Event>
+        	<Event ConditionType="IN" Memo="看看蛋糕的情况吧">
+				<Trigger>
+					<Item Type="OBJ_CLICK" MapID="11102" ObjID="5" />
+				</Trigger>
+    			<Action Type="TALK">
+    				<Msg NpcID="18" ImageID="5" Info="。。。那当然。。。" />
+    				<Msg NpcID="18" ImageID="5" Info="你觉得我不像吗？" />
+            		<Option Info="我是来那生日蛋糕的" NextStep="3" SkipTrigger="Y"  />
+    			</Action>
+    		</Event>
+    		<Event ConditionType="OUT" Memo="看看蛋糕的情况吧">
+        		<Trigger>
+            		<Item Type="NPC_OPTION" MapID="11102" NpcID="18" TaskOption="我来打酱油" />
+        		</Trigger>
+    			<Action Type="TALK">
+    				<Msg NpcID="18" ImageID="5" Info="我这里没酱油，黄油要吗？" />
+            		<Option Info="谢谢" SkipTrigger="Y" />
+    			</Action>
+            </Event>				
+        </Step>
+        
+  		<Step ID="2" ParentList="1, 2, 3" ParentCost="2" SkipList="3" >
+    		<Event Memo="战胜兔子拿到戒指">
+        		<Trigger>
+            		<Item Type="NPC_OPTION" MapID="11102" NpcID="18" TaskOption="戒指拿回来了?" />
+        		</Trigger>
+    			<Action Type="TALK">
+    				<Msg NpcID="18" ImageID="3" Info="你夺回戒指了？" />
+            		<Option Info="嗯" />
+    			</Action>
+    			<Action Type="TALK">
+    				<Msg NpcID="18" ImageID="3" Info="你夺回戒指了？" />
+            		<Option Info="嗯" />
+    			</Action>
+    		</Event>
+    		<Event Memo="把钥匙交给面包店老板">
+    			<Action Type="MOVIE" Url="res/movie/11.swf" MapLevel="TOP" Pos="50, 30" />
+    		</Event>
+        </Step>
+	</Procedure>
+</Task>

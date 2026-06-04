@@ -1,0 +1,5 @@
+[Config]
+DataVer=1632135433
+#BaseUrlWithout/
+DownLoadBaseUrl=http://49.234.206.24:8989
+ConfigBaseUrl=http://49.234.206.24:8989

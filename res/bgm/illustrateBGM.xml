@@ -1,0 +1,135 @@
+<!--  
+普通对战BGM：
+FT_BGM-001.mp3
+普通野怪
+
+boss对战BGM：
+FT_BGM-002.mp3
+·下水道1号boss普豆泥王
+·4个导师挑战
+
+大boss对战BGM：
+FT_BGM-003.mp3
+
+与皮皮克克相遇的地洞
+BGM-009.mp3
+
+勇士斗技场BGM
+BGM-010.mp3
+场景ID：
+11218
+
+
+吉普豆村和平区域BGM文件：
+BGM-001.mp3
+场景ID：
+11104
+11103
+11102
+
+吉普豆村战斗区域BGM文件：
+BGM-002.mp3
+场景ID：
+  <Map ID="21102" Name="吉普1号地道" Type="1" >
+       <Beasts ids="3 4 5 7 8 9"/>
+  </Map>
+  <Map ID="21103" Name="吉普2号地道" Type="1" >
+       <Beasts ids="4 5 6 8 9 10"/>
+  </Map>
+
+平原战斗区域BGM文件：
+BGM-003.mp3
+场景ID：
+21301
+21302
+21303
+21304
+21305
+21306
+21307
+21308
+21309
+21310
+21311
+21312
+
+
+摩尔王国和平区域BGM文件：
+BGM-004.mp3
+场景ID：
+11201
+11202
+11203
+11204
+11205
+11206
+11207
+11208
+11209
+11210
+11213
+11214
+11215
+11217	
+
+摩尔城堡和平区域BGM文件：
+BGM-005.mp3
+场景ID：
+11301
+11302
+11303
+11304
+11305
+11307
+
+麦田村
+BGM-006.mp3
+场景ID：
+  <Map ID="11401" Name="麦田村" Type="1" /> 
+  <Map ID="11402" Name="麦田小道" Type="1" /> 
+  <Map ID="11403" Name="麦兜仓库" Type="1" /> 
+  <Map ID="11404" Name="尼康康餐厅" Type="1" /> 
+  <Map ID="11405" Name="民宅" Type="1" /> 
+  <Map ID="11406" Name="瑞恩的家" Type="1" /> 
+  <Map ID="11407" Name="尼康康村长家" Type="1" />
+
+摩尔王国房屋室内音乐
+BGM-007.mp3
+  <Map ID="11206" Name="研究所" Type="1" />
+  <Map ID="11207" Name="勇敢者旅馆1楼" Type="1" />
+  <Map ID="11208" Name="勇敢者旅馆2楼" Type="1" />
+  <Map ID="11209" Name="贝利装备店" Type="1" />
+  <Map ID="11210" Name="贝蒂道具店" Type="1" />  
+  <Map ID="11213" Name="贝多罗面包店" Type="1" />
+<Map ID="11214" Name="爱精灵协会" Type="1" />
+
+女神大圣堂
+BGM-008.mp3
+  <Map ID="11217" Name="女神大圣堂" Type="1" />
+
+弗雷基镇（海港镇）
+BGM-011.mp3
+
+修隐岛全场景
+BGM-012.mp3
+
+下水道地区所有场景
+BGM-201.mp3
+  <Map ID="21202" Name="下水道一层" Type="1" BattleField="3">
+       <Beasts ids="11 12 13 20 21 22" MinBeastCnt="3" MaxBeastCnt="5"/>
+  </Map>
+  <Map ID="21203" Name="下水道二层" Type="1" BattleField="1">
+       <Beasts ids="13 14 15 22 23 24" MinBeastCnt="3" MaxBeastCnt="5"/>
+  <Map ID="21204" Name="普豆泥王BOSS领域" Type="1" />
+  </Map>
+  
+风之矿洞内所有场景
+BGM-202.mp3 
+
+
+
+皇宫花园（封印节）
+BGM-301.mp3
+
+-->
+

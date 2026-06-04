@@ -1,0 +1,74 @@
+﻿<!--内网-->
+<config>
+	<!--客户端资源配置-->
+	<Path>
+		<MainSite path="http://hero.61.com" />
+		<Config path="config/" />
+		<AppConfig path="res/config/" /> 
+		
+		<Map path="res/map/" />
+		<MapObj path="res/mapObj/" />
+		<Role path="res/role/" />
+		<Suit path="res/items/cloth/" />
+		<Item path="res/items/collection/icon/" />
+		<UI path="res/UI/" />
+		<Sound path="res/sound/" />
+		<BGM path="res/bgm/" />
+		<Battle path="res/battle/" />
+		<BattleFiled path="res/battle/bg/" />
+		<AppModule path="module/com/mole2/module/" />
+		<TaskSwf path="res/task/swf/" />
+		<Task path="res/task/" />
+		<Fitment path="res/house/" />
+		<NPC path="res/mapObj/npc/" />
+		<MapAll path="res/mapAll/" />
+	</Path>
+	
+	<!--版本配置-->
+	<Version>
+		<news ver="16" />
+		<reg  ver="1" />
+		<ui  ver="1" />
+		<client  ver="1" />
+		<battle  ver="1" />
+	</Version>
+	
+	<ServerList max="300" maxVIP="500">
+		<server id="1" name="怀旧-摩尔王国"/>
+		<server id="2" name="怀旧-勇士广场"/>
+		<server id="3" name="怀旧-王国东街"/>
+		<server id="4" name="怀旧-王国西街"/>
+		<server id="5" name="怀旧-王国南街"/>
+		<server id="6" name="怀旧-王国北街"/>
+		<server id="7" name="怀旧-弗雷基港"/>
+		<server id="8" name="怀旧-吉普豆村"/>
+		<server id="9" name="怀旧-永恒之森"/>
+		<server id="10" name="怀旧-风之洞穴"/>
+		<server id="11" name="强化-屠宰场"/>
+		<server id="12" name="强化-月光湖"/>
+		<server id="13" name="强化-时光井"/>
+		<server id="14" name="强化-世界树"/>
+		<server id="15" name="强化-下水道"/>
+		<server id="16" name="强化-呈见厅"/>
+		<server id="17" name="强化-勇士号"/>
+		<server id="18" name="强化-面包坊"/>
+		<server id="19" name="强化-武器店"/>
+		<server id="20" name="强化-道具店"/>
+		<server id="21" name="测试-时空俱乐部"/>
+		<server id="22" name="虚幻-时间裂缝"/>
+	</ServerList>
+	
+	<suit>
+		<resources>
+			<dressConfig path="res/suit/actionDress.xml" />
+			<src path="res/role/role1.swf" />
+			<src path="res/suit/head/0.swf" /> 
+			<src path="res/suit/coat/3.swf" /> 
+			<src path="res/suit/hands/4.swf" />
+			<src path="res/suit/feet/6.swf" />
+			<src path="res/suit/weapon0/8.swf" />  
+			<src path="res/suit/weapon1/10.swf" />
+		</resources>
+	</suit>
+	
+</config>

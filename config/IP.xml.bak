@@ -1,0 +1,25 @@
+﻿<config debugMode="true" secretSession="">
+	<!--服务器配置-->
+	<httpConfig>
+		<http url="http://herologin.61.com/ip.txt"/>
+	</httpConfig>
+
+	<ipConfig>
+		<Email ip="49.234.206.24" port="8989"/>
+		<DirSer ip="49.234.206.24" port="8989"/>
+		<SubServer ip="49.234.206.24" port="8989"/>
+		
+		<RegistSer ip="10.1.1.5" port="3200"/>
+		<http url="http://herologintel.61.com/ip.txt"/>
+	</ipConfig>
+
+	<ipConfig2>
+		<Email ip="10.1.1.46" port="8989"/>
+		<DirSer ip="10.1.1.46" port="8989"/>
+		<SubServer ip="10.1.1.46" port="8989"/>
+		
+		
+		<RegistSer ip="10.1.1.5" port="3200"/>
+		<http url="http://herologincnc.61.com/ip.txt"/>
+	</ipConfig2>
+</config>

@@ -1,0 +1,108 @@
+		<!--type:0任务类型,npcId:任务目标，action:触发的动作,needRes和needResNum接受此任务所需要物品和数量，unResAct如果没有相应的物品所触发的动作,-->
+		<!--type:0任务类型 1:直接接受此任务，2:到达莫个地图时播放,3，加载外部SWF，5：直接执行此动作-->
+		<!--type:0对话，1，播放动画,2,显示通用面板 3,直接执行to,4,显示面版后带有数据-,5,对战,6,切换地图,7任务临时物品收回-->
+		<!--type:
+
+<!--  跳地图举例：
+		<proAction id="7" type="6" mapID="11217" to="c"/>
+			
+<!--  任务临时物品收回举例：
+		<proAction id="0" type="0" npcID="18" answer="戒指？" to="a1">
+			<des>
+				<![CDATA[5#啊~~~~不好了，戒指被【电波兔】抢走了]]>
+			</des>
+		</proAction>
+    	<proAction id="1" type="7" taskResID="260006" taskResNum="1" delTaskResID="" delTaskResNum="" to="o"/>
+类型为7  type="7";★一个BUFF任务物品同时最多可以放2个,"$"分隔	
+
+		
+		<!--level,name 播放动画的层级和名字,pos动画坐标,action,播放完动画后的动作-->
+		<!--objLevel="" objName="" objType="" objValue="" 地图里面本来就有显示对像的层级，名字，类型，数值 以$格开 在哪都可以用-->	
+
+
+	
+	
+<!--  NPC功能版面
+		 * b0_npcID:【买道具】王国总店阿姨
+		   b1_npcID:【卖东西】王国总店阿姨 
+         * b2_npcID:【买装备】王国总店大叔
+		   b3_npcID:【卖东西】王国总店大叔
+		 * b4_npcID:【买道具】王国面包店 
+		   b5_npcID:【卖东西】王国面包店 
+         * b6_npcID:【买道具】旅行商人店 
+		   b7_npcID：【卖东西】旅行商人店
+		 * b8_npcID:【回复】 
+		 * b9_npcID:【买人物技能】, 
+		   b10_npcId:【买宠物技能】 
+		 * b11:【任务公告】
+-->
+<!--  NPC对话相关注意
+	     NPC表情：(faceID)#
+		 proAction内的ID=""不读取，仅供标示，★proAction按顺次从0开始默认ID排序
+		举例：
+		<proAction npcID="1" actionID="0" type="0" answer="……" to="ao" >
+			<des>
+				<![CDATA[7#内容1$$]]>
+				<![CDATA[7#内容1]]>
+			</des>
+		</proAction>
+		
+		
+		
+<!--  公告栏相关注意
+公告栏设为npc，ID：300
+公告栏交接任务模板详见 Notice Board template.xml
+
+公告栏布告对应任务显示文字内容配置方法：
+	<laterDes>
+		<![CDATA[勇士广场的公告栏似乎有新公告了。$$]]>
+	</laterDes>
+例子：任务20003
+
+
+
+
+<!-- 跨任务跳action
+nextTask="7_0"
+（任务ID）_（actionID）
+例子：任务6、7
+-->
+
+
+<!--  调用播放动画举例：
+【场景动画】	
+	
+	场景内：level="contentLevel"内容层
+	      任务15 村长屋中大家进门说再见场景动画
+		<proAction id="3" type="1" level="contentLevel" name="task_18_1" moviepos="-194,-356" objLevel="" objName="" objType="" objValue=""  to=""/>
+	场景UI外：level="upLevel"地图层上层 
+	       outMap="1"最顶层
+		  任务15 村长屋中大家进门加油场景动画
+		<proAction id="7" type="1" level="upLevel" name="task_15_1" moviepos="-194,-356" to="a8"/>
+【全屏动画】
+<!--全屏动画举例：
+	    任务14
+		<proAction id="3" type="1" level="topLevel" name="task_14_1" moviepos="-1245,-901" to="a2"/>
+	
+
+
+-->
+<!-- ☆任务版面“旅行记事本”中，任务说明最多54个中文字符。
+	
+<!-- 
+<!-- 
+colorID="1$0" 玩家回答选项变色：1变深色(功能)  0普通色(平日对话)
+-->
+
+
+
+
+-->
+<!-- 空行模板：
+                <![CDATA[2#未来的摩尔，                                               你愿意接受【拯救荣耀时代】的使命吗？]]>
+-->                                                                                   
+
+
+
+
+

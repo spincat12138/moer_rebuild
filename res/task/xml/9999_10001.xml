@@ -1,0 +1,55 @@
+
+
+- <!--  ★aid让我存一下这个后台配置表模板>w<★
+	
+	
+	
+- <!--  Task ID:从1开始可以不连续但必须按序(1-500) Type:任务类型(0主线、1支线、2每日、3节日) Parent:父任务ID必须小于ID 
+  --> 
+- <!--  Task Repeat:重复类型(0不能重复，1每日重复，2每周重复，3每月重复，其他类型按需定义) 
+  --> 
+- <!--  Target Count:目标数量 只需配置类型为打怪、收集物品、打怪收集的任务 
+  --> 
+- <!--  Target Item ID:从1开始连续排列 Type:任务目标类型(0收集、1杀怪收集、2杀怪) 
+  --> 
+- <!--  Target Item Count:目标达成所需数量 BeastId:怪物ID(根据类型按需配置) ItemId:相关物品ID(根据类型按需配置) 
+  --> 
+- <!--  Target Item DropOdds:杀怪物品掉落概率（0-100）(根据目标类型按需配置) 
+  --> 
+- <!--  OutItem OptionCnt:输出奖励选项数量(1-3) 
+  --> 
+- <!--  OutItem Item OutId:输出选项序号(0表示首次完成输出，1-3表示只在相应选项输出，255表示总是输出，必须在所有选项后面) 
+  --> 
+- <!--  OutItem Item Type:输出物品类型(0装扮、1普通物品、2人物属性(xiaomee, exp)、3宠物) 
+  --> 
+- <!--  OutItem Item ItemId:输出物品ID Count:输出物品数量 
+  --> 
+- <Tasks>
+  - <Task ID="10001" Name="公告栏接任务神秘人" Type="0" Parent="0" Repeat="0" Level="0" Area="0" CareerLevel="0">
+   - <Target Count="1">
+      <Item ID="1" Type="1" Count="1" BeastId="1" ItemId="1" DropOdds="1" /> 
+     </Target>
+     <OutItem OptionCnt="0" /> 
+  </Task>
+  - <Task ID="10002" Name="与神秘人对话" Type="0" Parent="1" Repeat="0" Level="1" Area="0" CareerLevel="0">
+   - <OutItem OptionCnt="1">
+      <Item OutId="1" Type="0" ItemId="130001" Count="1" /> 
+      <Item OutId="1" Type="0" ItemId="130002" Count="1" /> 
+      <Item OutId="1" Type="0" ItemId="130003" Count="1" /> 
+      <Item OutId="1" Type="0" ItemId="130004" Count="1" /> 
+     </OutItem>
+  </Task>
+- <Task ID="3" Name="公告栏交任务神秘人" Type="0" Parent="2" Repeat="0" Level="1" Area="0" CareerLevel="0">
+  - <OutItem OptionCnt="1">
+      <Item OutId="1" Type="1" ItemId="1" Count="1" /> 
+    </OutItem>
+  </Task>
+- <Task ID="4" Name="task" Type="0" Parent="3" Repeat="0" Level="1" Area="0" CareerLevel="0">
+  - <OutItem OptionCnt="1">
+      <Item OutId="1" Type="2" ItemId="1" Count="100" /> 
+    </OutItem>
+  </Task>
+  <Task ID="10001" Name="task" Type="1" Parent="0" Repeat="0" Level="1" Area="0" CareerLevel="0" /> 
+  <Task ID="10002" Name="task" Type="1" Parent="10001" Repeat="0" Level="1" Area="0" CareerLevel="0" /> 
+  <Task ID="10003" Name="task" Type="1" Parent="10002" Repeat="0" Level="1" Area="0" CareerLevel="0" /> 
+  </Tasks>

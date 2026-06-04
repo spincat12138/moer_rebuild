@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<talentShowCloth>
+	<suit id="1" MerchandiseID = "123456789" name="勇士超级套装" price="50" vipPrice="30" noVipPrice="40" level="5" des="描述描述描述描述描述描述描述描述描述描述">
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+	</suit>
+		<suit id="2" MerchandiseID = "123456789" name="勇士超级套装" price="50" vipPrice="30" noVipPrice="40" level="5" des="描述描述描述描述描述描述描述描述描述描述">
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+	</suit>
+		<suit id="3" MerchandiseID = "123456789" name="勇士超级套装" price="50" vipPrice="30" noVipPrice="40" level="5" des="描述描述描述描述描述描述描述描述描述描述">
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+	</suit>
+		<suit id="4" MerchandiseID = "123456789" name="勇士超级套装" price="50" vipPrice="30" noVipPrice="40" level="5" des="描述描述描述描述描述描述描述描述描述描述">
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+		<item id="147012"/>
+	</suit>
+</talentShowCloth>
