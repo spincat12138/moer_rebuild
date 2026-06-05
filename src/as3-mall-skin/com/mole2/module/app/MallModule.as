@@ -84,7 +84,7 @@ package com.mole2.module.app
       [Embed(source="../../../../../../res/items/commodity/360039.swf", mimeType="application/octet-stream")]
       private var Icon410109:Class;
 
-      [Embed(source="../../../../../../decompiled/ClientCoreDLL_binary/3_com.mole2.core.config.xml.CommodityXMLConfig_itemsXmlCls_com.mole2.core.config.xml.CommodityXMLConfig_itemsXmlCls.bin", mimeType="application/octet-stream")]
+      [Embed(source="../../../../../../res/config/commodity.xml", mimeType="application/octet-stream")]
       private var CommodityXmlBytes:Class;
 
       private var _isBusing:Boolean = false;
@@ -815,9 +815,10 @@ package com.mole2.module.app
 
       private function populateOriginalSlot(slotClip:MovieClip, item:Object, slot:int) : void
       {
+         var commodityId:uint = uint(item.commodityId);
          slotClip.visible = true;
          stopMovieTree(slotClip);
-         _commodityByCard[slotClip] = uint(item.commodityId);
+         _commodityByCard[slotClip] = commodityId;
 
          setSlotText(slotClip,"nick",String(item.name));
          setSlotText(slotClip,"price","...");
@@ -845,10 +846,10 @@ package com.mole2.module.app
          if(iconContainer)
          {
             iconContainer.buttonMode = true;
-            _commodityByTryOnTarget[iconContainer] = uint(item.commodityId);
+            _commodityByTryOnTarget[iconContainer] = commodityId;
             iconContainer.removeEventListener(MouseEvent.CLICK,onTryOnItem);
             iconContainer.addEventListener(MouseEvent.CLICK,onTryOnItem);
-            loadCommodityIcon(uint(item.commodityId),iconContainer);
+            loadCommodityIcon(commodityId,iconContainer);
          }
 
          try
@@ -856,7 +857,7 @@ package com.mole2.module.app
             var buyBtn:SimpleButton = slotClip["btn_buy"] as SimpleButton;
             if(buyBtn)
             {
-               _commodityByBuyButton[buyBtn] = uint(item.commodityId);
+               _commodityByBuyButton[buyBtn] = commodityId;
                buyBtn.removeEventListener(MouseEvent.CLICK,onBuy);
                buyBtn.addEventListener(MouseEvent.CLICK,onBuy);
             }
@@ -864,6 +865,7 @@ package com.mole2.module.app
          catch(error3:Error)
          {
          }
+         applyInfoToCard(slotClip,commodityId);
       }
 
       private function loadCommodityIcon(commodityId:uint, iconContainer:MovieClip) : void
@@ -2788,7 +2790,12 @@ package com.mole2.module.app
 
       private function requestItemInfo(commodityId:uint) : void
       {
-         if(_infoByCommodity[commodityId] || _pendingByCommodity[commodityId])
+         if(_infoByCommodity[commodityId])
+         {
+            refreshVisibleItemInfo(commodityId);
+            return;
+         }
+         if(_pendingByCommodity[commodityId])
          {
             return;
          }
