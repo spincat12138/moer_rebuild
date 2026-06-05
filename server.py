@@ -1323,11 +1323,16 @@ class HeroLoginServer:
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
     def handle_get_equip(self, packet: Packet) -> bytes:
-        equips = list(self.get_equips(packet.user_id).values())
+        equips = self.get_bag_equips(packet.user_id)
         body = struct.pack(">I", len(equips))
         for equip in equips:
             body += pack_equip_item(equip)
-        logging.info("equip list user=%s count=%s", packet.user_id, len(equips))
+        logging.info(
+            "equip bag list user=%s count=%s total=%s",
+            packet.user_id,
+            len(equips),
+            len(self.get_equips(packet.user_id)),
+        )
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
     def handle_get_dressed_cloth(self, packet: Packet) -> bytes:
@@ -1795,6 +1800,14 @@ class HeroLoginServer:
         if dress_mode:
             return tuple(equip for equip in equips if equip.fashion_equipped)
         return tuple(equip for equip in equips if equip.equipped)
+
+    def get_bag_equips(self, user_id: int) -> Tuple[EquipItem, ...]:
+        equips = self.get_equips(user_id).values()
+        return tuple(
+            equip
+            for equip in equips
+            if not equip.equipped and not equip.fashion_equipped
+        )
 
     def get_user_titles(self, user_id: int) -> Set[int]:
         if user_id not in self.user_titles:
