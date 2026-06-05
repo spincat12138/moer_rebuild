@@ -23,6 +23,9 @@ CMD_ENTER_MAP = 1004
 CMD_GET_MORE_USERINFO = 1006
 CMD_WALK = 1009
 CMD_SET_ROLE_FLAG = 1012
+CMD_AUTO_ALLOCATE_ATTRPOINTS = 1024
+CMD_ALLOCATE_ATTRPOINTS = 1027
+CMD_USER_LEVELUP = 1028
 CMD_SEEPLAYER_SERVER_ID = 1016
 CMD_PERSON_STATUS_CHANGE_NOTICE = 1030
 CMD_SET_NOT_ADD_POINT = 1031
@@ -31,6 +34,7 @@ CMD_CHANGE_CLOTH = 1105
 CMD_BAG_GETEDRESSEDCLOTH = 1106
 CMD_BAG_GETEQUIP = 1102
 CMD_BAG_GET_ITEMLIST = 1109
+CMD_BAG_RESET_ATTR_POINT = 1115
 CMD_TASK_GET_ALL_TASK_INFO = 1161
 CMD_TASK_SUBMIT_BUFFER_AND_ACCEPT_TASK = 1162
 CMD_TASK_SUBMIT_BUFFER_AND_NODE = 1163
@@ -76,16 +80,34 @@ DEFAULT_ROLE_FLAG = ROLE_FLAG_CREATE | ROLE_FLAG_NORMAL
 DEFAULT_PROFESSION = 1
 DEFAULT_HONOR_ID = 2
 DEFAULT_HONOR_IDS = (1, 2, 3, 1038)
+INITIAL_ATTR_POINTS = 30
+ATTR_POINTS_PER_LEVEL = 4
+AUTO_ATTR_POINT_WEIGHTS = (1, 1, 1, 1, 1)
+BASE_STAMINA = 0
+BASE_STRENGTH = 0
+BASE_ENDURANCE = 0
+BASE_AGILITY = 0
+BASE_INTELLIGENCE = 0
+BASE_HEALTH = 100
+BASE_MANA = 20
+BASE_ATTACK = 20
+BASE_DEFENSE = 20
+BASE_MAGIC_DEFENSE = 1
+BASE_SPEED = 20
+BASE_SPIRIT = 100
+BASE_RECOVERY = 100
+BASE_HIT = 0
+BASE_DODGE = 0
+BASE_CRITICAL = 0
+BASE_COUNTER = 0
 DEFAULT_MALL_PRICE = 100
 DEFAULT_MALL_VIP_PRICE = 80
 DEFAULT_MALL_MAX_LIMIT = 99
 DEFAULT_MALL_TOTAL_COUNT = 9999
 MALL_MODULE_XML_PATH = os.path.join("res", "config", "mallmodule.xml")
-COMMODITY_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "3_com.mole2.core.config.xml.CommodityXMLConfig_itemsXmlCls_com.mole2.core.config.xml.CommodityXMLConfig_itemsXmlCls.bin",
-)
+COMMODITY_XML_PATH = os.path.join("res", "config", "commodity.xml")
+EQUIP_XML_PATH = os.path.join("res", "config", "equip.xml")
+TITLE_XML_PATH = os.path.join("res", "config", "titles.xml")
 MAX_MAP_POS = 5000
 POLICY_RESPONSE = (
     b'<?xml version="1.0"?>'
@@ -185,14 +207,14 @@ class RoleProfile:
     energy: int = 100
     level: int = 1
     experience: int = 0
-    stamina: int = 10
-    strength: int = 10
-    endurance: int = 10
-    agility: int = 10
-    intelligence: int = 10
-    remaining_points: int = 0
-    health: int = 100
-    mana: int = 100
+    stamina: int = BASE_STAMINA
+    strength: int = BASE_STRENGTH
+    endurance: int = BASE_ENDURANCE
+    agility: int = BASE_AGILITY
+    intelligence: int = BASE_INTELLIGENCE
+    remaining_points: int = INITIAL_ATTR_POINTS
+    health: int = BASE_HEALTH
+    mana: int = BASE_MANA
     earth: int = 0
     water: int = 0
     fire: int = 0
@@ -215,18 +237,18 @@ class RoleProfile:
     status: int = 0
     auto_hp: int = 0
     auto_mp: int = 0
-    max_health: int = 100
-    max_mana: int = 100
-    attack: int = 10
-    defense: int = 10
-    magic_defense: int = 10
-    speed: int = 10
-    spirit: int = 10
-    recovery: int = 10
-    hit: int = 100
-    dodge: int = 5
-    critical: int = 0
-    counter: int = 0
+    max_health: int = BASE_HEALTH
+    max_mana: int = BASE_MANA
+    attack: int = BASE_ATTACK
+    defense: int = BASE_DEFENSE
+    magic_defense: int = BASE_MAGIC_DEFENSE
+    speed: int = BASE_SPEED
+    spirit: int = BASE_SPIRIT
+    recovery: int = BASE_RECOVERY
+    hit: int = BASE_HIT
+    dodge: int = BASE_DODGE
+    critical: int = BASE_CRITICAL
+    counter: int = BASE_COUNTER
     poison_resist: int = 0
     stone_resist: int = 0
     sleep_resist: int = 0
@@ -270,15 +292,37 @@ class EquipStats:
     equip_level_identify: int = 1
 
 
-EQUIP_TEMPLATES: Dict[int, EquipStats] = {
-    # IDs are from ./摩尔勇士装备.txt. Values are conservative starter stats.
-    90001: EquipStats(defense=3, mdefense=1, hp_max=20),
-    90002: EquipStats(defense=5, mdefense=2, hp_max=30),
-    90003: EquipStats(defense=2, hit=1),
-    90004: EquipStats(defense=2, speed=1, dodge=1),
-    90005: EquipStats(attack=6, hit=1),
-    90006: EquipStats(defense=4, fightback=1),
-}
+@dataclass(frozen=True)
+class TitleStats:
+    hp_max: int = 0
+    mp_max: int = 0
+    attack: int = 0
+    mattact: int = 0
+    defense: int = 0
+    mdefense: int = 0
+    speed: int = 0
+    spirit: int = 0
+    resume: int = 0
+    hit: int = 0
+    dodge: int = 0
+    crit: int = 0
+    fightback: int = 0
+
+
+@dataclass
+class PersonStatBonus:
+    hp_max: int = 0
+    mp_max: int = 0
+    attack: int = 0
+    defense: int = 0
+    mdefense: int = 0
+    speed: int = 0
+    spirit: int = 0
+    resume: int = 0
+    hit: int = 0
+    dodge: int = 0
+    crit: int = 0
+    fightback: int = 0
 
 
 ROLE_PROFILE_COLUMNS = (
@@ -1046,10 +1090,16 @@ class HeroLoginServer:
             return self.handle_walk(packet)
         if packet.cmd == CMD_SET_ROLE_FLAG:
             return self.handle_set_role_flag(packet)
+        if packet.cmd == CMD_AUTO_ALLOCATE_ATTRPOINTS:
+            return self.handle_auto_allocate_attrpoints(packet)
+        if packet.cmd == CMD_ALLOCATE_ATTRPOINTS:
+            return self.handle_allocate_attrpoints(packet)
         if packet.cmd == CMD_PERSON_STATUS_CHANGE_NOTICE:
             return self.handle_person_status_change(packet)
         if packet.cmd == CMD_SET_NOT_ADD_POINT:
             return self.handle_set_not_add_point(packet)
+        if packet.cmd == CMD_BAG_RESET_ATTR_POINT:
+            return self.handle_reset_attr_point(packet)
         if packet.cmd == CMD_HERO_GETMAPCUT_SERVER:
             return self.handle_cut_map_server(packet)
         if packet.cmd == CMD_SEEPLAYER_SERVER_ID:
@@ -1290,6 +1340,71 @@ class HeroLoginServer:
         logging.info("set not add point user=%s", packet.user_id)
         return pack_packet(packet.cmd, packet.user_id, body=struct.pack(">I", 0))
 
+    def handle_allocate_attrpoints(self, packet: Packet) -> bytes:
+        profile = self.get_role_profile(packet.user_id)
+        requests = parse_attr_point_request(packet.body)
+        applied = apply_attr_point_increments(profile, requests)
+        self.db.save_role_profile(profile)
+        logging.info(
+            "allocate attr user=%s request=%s applied=%s remaining=%s",
+            packet.user_id,
+            requests,
+            tuple(applied),
+            profile.remaining_points,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_role_attr_points(profile))
+
+    def handle_auto_allocate_attrpoints(self, packet: Packet) -> bytes:
+        profile = self.get_role_profile(packet.user_id)
+        applied = apply_attr_point_increments(
+            profile,
+            get_auto_attr_point_increments(profile.remaining_points),
+        )
+        self.db.save_role_profile(profile)
+        logging.info(
+            "auto allocate attr user=%s applied=%s remaining=%s",
+            packet.user_id,
+            applied,
+            profile.remaining_points,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_auto_attr_points(profile))
+
+    def handle_reset_attr_point(self, packet: Packet) -> bytes:
+        host_id = read_uint(packet.body, 0, 0)
+        item_id = read_uint(packet.body, 4, 0)
+        if host_id != 0:
+            logging.warning(
+                "pet attr reset is not implemented user=%s host=%s item=%s",
+                packet.user_id,
+                host_id,
+                item_id,
+            )
+            body = pack_reset_attr_point_response(host_id, 0, 0, 0, 0, 0)
+            return pack_packet(packet.cmd, packet.user_id, body=body)
+
+        profile = self.get_role_profile(packet.user_id)
+        reset_role_attr_points(profile)
+        self.db.save_role_profile(profile)
+        consumed = self.consume_item(packet.user_id, item_id, 1)
+        dressed = self.get_dressed_equips(packet.user_id)
+        bonus = collect_person_stat_bonus(profile, dressed, include_equips=True)
+        body = pack_reset_attr_point_response(
+            0,
+            profile.remaining_points,
+            profile.health + bonus.hp_max,
+            profile.mana + bonus.mp_max,
+            profile.max_health + bonus.hp_max,
+            profile.max_mana + bonus.mp_max,
+        )
+        logging.info(
+            "reset role attr user=%s item=%s consumed=%s remaining=%s",
+            packet.user_id,
+            item_id,
+            consumed,
+            profile.remaining_points,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=body)
+
     def handle_get_more_userinfo(self, packet: Packet) -> bytes:
         requested_user_id = read_uint(packet.body, 0, packet.user_id) or packet.user_id
         profile = self.get_role_profile(requested_user_id)
@@ -1436,7 +1551,7 @@ class HeroLoginServer:
                     unique_id=unique_id,
                     good_id=good_id,
                     grid_id=next_equip_grid_id(equips),
-                    level=level or get_equip_stats(good_id).level,
+                    level=level or get_equip_stats(good_id, level).level,
                 )
                 equips[unique_id] = equip
             else:
@@ -1680,6 +1795,9 @@ class HeroLoginServer:
                     pos_x=pos_x,
                     pos_y=pos_y,
                 )
+                normalize_role_progress(profile)
+                self.db.save_role_profile(profile)
+            elif normalize_role_progress(profile):
                 self.db.save_role_profile(profile)
             elif not is_valid_map_position(profile.pos_x, profile.pos_y):
                 pos_x, pos_y = get_map_default_position(profile.map_id)
@@ -1786,6 +1904,17 @@ class HeroLoginServer:
             stack.count += max(1, count)
         self.db.save_item_stack(user_id, stack)
 
+    def consume_item(self, user_id: int, item_id: int, count: int = 1) -> bool:
+        if item_id <= 0 or count <= 0:
+            return False
+        stacks = self.get_item_stacks(user_id)
+        stack = stacks.get(item_id)
+        if stack is None or stack.count <= 0:
+            return False
+        stack.count = max(0, stack.count - count)
+        self.db.save_item_stack(user_id, stack)
+        return True
+
     def get_equips(self, user_id: int) -> Dict[int, EquipItem]:
         if user_id not in self.equip_items:
             self.equip_items[user_id] = self.db.load_equips(user_id)
@@ -1869,6 +1998,224 @@ def read_ushort(body: bytes, offset: int, default: int = 0) -> int:
     return struct.unpack(">H", body[offset : offset + 2])[0]
 
 
+def total_attr_points_for_level(level: int) -> int:
+    return INITIAL_ATTR_POINTS + max(0, int(level) - 1) * ATTR_POINTS_PER_LEVEL
+
+
+def allocated_attr_points(profile: RoleProfile) -> int:
+    return (
+        max(0, profile.stamina)
+        + max(0, profile.strength)
+        + max(0, profile.endurance)
+        + max(0, profile.agility)
+        + max(0, profile.intelligence)
+    )
+
+
+def role_injury_effect_ratio(profile: RoleProfile) -> int:
+    ratios = (10, 9, 6, 2)
+    index = max(0, min(int(profile.injured_level), len(ratios) - 1))
+    return ratios[index]
+
+
+def refresh_role_derived_stats(profile: RoleProfile) -> None:
+    effect_ratio = role_injury_effect_ratio(profile)
+    stamina = max(0, profile.stamina)
+    strength = max(0, profile.strength)
+    endurance = max(0, profile.endurance)
+    agility = max(0, profile.agility)
+    intelligence = max(0, profile.intelligence)
+
+    hp_bonus = int(
+        (8 * stamina + 2 * strength + 3 * endurance + 3 * agility + intelligence)
+        * effect_ratio
+        / 10
+    ) * 5
+    mp_bonus = int(
+        (stamina + 2 * strength + 2 * endurance + 2 * agility + 10 * intelligence)
+        * effect_ratio
+        / 10
+    )
+    attack_bonus = int(
+        (stamina + 20 * strength + 2 * endurance + 2 * agility + intelligence)
+        * effect_ratio
+        / 100
+    )
+    defense_bonus = int(
+        (stamina + 2 * strength + 20 * endurance + 2 * agility + intelligence)
+        * effect_ratio
+        / 100
+    )
+    speed_bonus = int(
+        (stamina + 2 * strength + 2 * endurance + 20 * agility + intelligence)
+        * effect_ratio
+        / 100
+    )
+
+    profile.max_health = BASE_HEALTH + hp_bonus
+    profile.max_mana = BASE_MANA + mp_bonus
+    profile.health = profile.max_health
+    profile.mana = profile.max_mana
+    profile.attack = BASE_ATTACK + attack_bonus
+    profile.defense = BASE_DEFENSE + defense_bonus
+    profile.magic_defense = BASE_MAGIC_DEFENSE
+    profile.speed = BASE_SPEED + speed_bonus
+    profile.spirit = int(
+        (-3 * stamina - strength + 2 * endurance - agility + 8 * intelligence) / 10
+        + BASE_SPIRIT
+    )
+    profile.recovery = int(
+        (8 * stamina - strength - endurance + 2 * agility - 3 * intelligence) / 10
+        + BASE_RECOVERY
+    )
+    profile.hit = BASE_HIT
+    profile.dodge = BASE_DODGE
+    profile.critical = BASE_CRITICAL
+    profile.counter = BASE_COUNTER
+
+
+def recalculate_remaining_points(profile: RoleProfile) -> None:
+    profile.remaining_points = max(
+        0,
+        total_attr_points_for_level(profile.level) - allocated_attr_points(profile),
+    )
+
+
+def is_legacy_test_role_profile(profile: RoleProfile) -> bool:
+    return (
+        profile.stamina == 10
+        and profile.strength == 10
+        and profile.endurance == 10
+        and profile.agility == 10
+        and profile.intelligence == 10
+        and allocated_attr_points(profile) > total_attr_points_for_level(profile.level)
+    )
+
+
+def apply_base_role_stats(profile: RoleProfile) -> None:
+    profile.stamina = BASE_STAMINA
+    profile.strength = BASE_STRENGTH
+    profile.endurance = BASE_ENDURANCE
+    profile.agility = BASE_AGILITY
+    profile.intelligence = BASE_INTELLIGENCE
+    profile.health = BASE_HEALTH
+    profile.mana = BASE_MANA
+    profile.max_health = BASE_HEALTH
+    profile.max_mana = BASE_MANA
+    profile.attack = BASE_ATTACK
+    profile.defense = BASE_DEFENSE
+    profile.magic_defense = BASE_MAGIC_DEFENSE
+    profile.speed = BASE_SPEED
+    profile.spirit = BASE_SPIRIT
+    profile.recovery = BASE_RECOVERY
+    profile.hit = BASE_HIT
+    profile.dodge = BASE_DODGE
+    profile.critical = BASE_CRITICAL
+    profile.counter = BASE_COUNTER
+
+
+def get_auto_attr_point_increments(remaining_points: int) -> Tuple[int, int, int, int, int]:
+    remaining = max(0, int(remaining_points))
+    if remaining <= 0:
+        return 0, 0, 0, 0, 0
+
+    total_weight = sum(AUTO_ATTR_POINT_WEIGHTS)
+    increments = [
+        remaining * weight // total_weight for weight in AUTO_ATTR_POINT_WEIGHTS
+    ]
+    distributed = sum(increments)
+    index = 0
+    while distributed < remaining:
+        increments[index % len(increments)] += 1
+        distributed += 1
+        index += 1
+    return tuple(increments)  # type: ignore
+
+
+def apply_attr_point_increments(
+    profile: RoleProfile, requests: Tuple[int, int, int, int, int]
+) -> Tuple[int, int, int, int, int]:
+    remaining = profile.remaining_points
+    applied = []
+    for requested in requests:
+        value = max(0, int(requested))
+        value = min(value, remaining)
+        applied.append(value)
+        remaining -= value
+
+    profile.stamina += applied[0]
+    profile.strength += applied[1]
+    profile.endurance += applied[2]
+    profile.agility += applied[3]
+    profile.intelligence += applied[4]
+    refresh_role_derived_stats(profile)
+    recalculate_remaining_points(profile)
+    return tuple(applied)  # type: ignore
+
+
+def reset_role_attr_points(profile: RoleProfile) -> None:
+    profile.stamina = BASE_STAMINA
+    profile.strength = BASE_STRENGTH
+    profile.endurance = BASE_ENDURANCE
+    profile.agility = BASE_AGILITY
+    profile.intelligence = BASE_INTELLIGENCE
+    refresh_role_derived_stats(profile)
+    recalculate_remaining_points(profile)
+
+
+def normalize_role_progress(profile: RoleProfile) -> bool:
+    previous = (
+        profile.remaining_points,
+        profile.health,
+        profile.mana,
+        profile.max_health,
+        profile.max_mana,
+        profile.attack,
+        profile.defense,
+        profile.magic_defense,
+        profile.speed,
+        profile.spirit,
+        profile.recovery,
+        profile.hit,
+        profile.dodge,
+        profile.critical,
+        profile.counter,
+    )
+    changed = False
+    if profile.level < 1:
+        profile.level = 1
+        changed = True
+    if is_legacy_test_role_profile(profile):
+        apply_base_role_stats(profile)
+        changed = True
+    refresh_role_derived_stats(profile)
+    recalculate_remaining_points(profile)
+    current = (
+        profile.remaining_points,
+        profile.health,
+        profile.mana,
+        profile.max_health,
+        profile.max_mana,
+        profile.attack,
+        profile.defense,
+        profile.magic_defense,
+        profile.speed,
+        profile.spirit,
+        profile.recovery,
+        profile.hit,
+        profile.dodge,
+        profile.critical,
+        profile.counter,
+    )
+    return changed or current != previous
+
+
+def parse_attr_point_request(body: bytes) -> Tuple[int, int, int, int, int]:
+    if len(body) >= 20:
+        return tuple(read_uint(body, index * 4, 0) for index in range(5))  # type: ignore
+    return tuple(read_ushort(body, index * 2, 0) for index in range(5))  # type: ignore
+
+
 def parse_walk_request(body: bytes) -> Tuple[int, int, int, int, int]:
     if len(body) >= 28:
         (
@@ -1893,6 +2240,18 @@ def parse_walk_request(body: bytes) -> Tuple[int, int, int, int, int]:
 
 def protocol_byte(value: int, default: int = 0) -> int:
     if -128 <= int(value) <= 127:
+        return int(value)
+    return default
+
+
+def protocol_ushort(value: int, default: int = 0) -> int:
+    if 0 <= int(value) <= 65535:
+        return int(value)
+    return default
+
+
+def protocol_uint(value: int, default: int = 0) -> int:
+    if 0 <= int(value) <= 0xFFFFFFFF:
         return int(value)
     return default
 
@@ -2033,6 +2392,8 @@ def is_mall_equip_item(item_id: int) -> bool:
 
 _COMMODITY_ITEMS: Optional[Dict[int, Tuple[Tuple[int, ...], Tuple[int, ...]]]] = None
 _MALL_ITEM_INFOS: Optional[Dict[int, MallCommodityInfo]] = None
+_EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
+_TITLE_STATS: Optional[Dict[int, TitleStats]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
@@ -2046,8 +2407,118 @@ def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0
     return default
 
 
+def parse_first_int(value: Optional[str], default: int = 0) -> int:
+    for part in (value or "").replace(",", " ").split():
+        try:
+            return int(part, 0)
+        except ValueError:
+            continue
+    return default
+
+
+def parse_first_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
+    for name in names:
+        value = element.get(name)
+        if value not in (None, ""):
+            return parse_first_int(value, default)
+    return default
+
+
 def parse_int_list_attr(value: str) -> Tuple[int, ...]:
     return tuple(int(part) for part in value.split() if part.isdigit())
+
+
+def get_equip_stats_map() -> Dict[int, Dict[int, EquipStats]]:
+    global _EQUIP_STATS
+    if _EQUIP_STATS is not None:
+        return _EQUIP_STATS
+
+    stats_map: Dict[int, Dict[int, EquipStats]] = {}
+    if os.path.exists(EQUIP_XML_PATH):
+        try:
+            root = ET.parse(EQUIP_XML_PATH).getroot()
+            for item in root.findall(".//Item"):
+                good_id = parse_int_attr(item, ("ID", "ItemID"), 0)
+                if not good_id:
+                    continue
+
+                levels: Dict[int, EquipStats] = {}
+                for level_node in item.findall("Level"):
+                    level = parse_int_attr(level_node, ("Lv", "Level"), 0)
+                    duration = max(0, parse_first_int_attr(level_node, ("Duration",), 0))
+                    levels[level] = EquipStats(
+                        level=level,
+                        color_id=parse_first_int_attr(level_node, ("EquipColor", "ColorID"), 0),
+                        valid_day=max(0, parse_first_int_attr(level_node, ("ValidDay",), 0)),
+                        duration_max=protocol_ushort(duration),
+                        duration=protocol_ushort(duration),
+                        hp_max=parse_first_int_attr(level_node, ("HpMax", "HPMax"), 0),
+                        mp_max=parse_first_int_attr(level_node, ("MpMax", "MPMax"), 0),
+                        attack=parse_first_int_attr(level_node, ("Atk", "Attack"), 0),
+                        mattact=parse_first_int_attr(level_node, ("Matk", "MAtk", "Mattact"), 0),
+                        defense=parse_first_int_attr(level_node, ("Def", "Defense"), 0),
+                        mdefense=parse_first_int_attr(level_node, ("Mdef", "MDefense"), 0),
+                        speed=parse_first_int_attr(level_node, ("Speed",), 0),
+                        spirit=parse_first_int_attr(level_node, ("Spirit",), 0),
+                        resume=parse_first_int_attr(level_node, ("Resume",), 0),
+                        hit=parse_first_int_attr(level_node, ("Hit",), 0),
+                        dodge=parse_first_int_attr(level_node, ("Dodge",), 0),
+                        crit=parse_first_int_attr(level_node, ("Crit",), 0),
+                        fightback=parse_first_int_attr(level_node, ("FightBack",), 0),
+                        rpoison=parse_first_int_attr(level_node, ("ResistPoison",), 0),
+                        rlithification=parse_first_int_attr(level_node, ("ResistLithification",), 0),
+                        rlethargy=parse_first_int_attr(level_node, ("ResistLethargy",), 0),
+                        rinebriation=parse_first_int_attr(level_node, ("ResistCommination",), 0),
+                        rconfusion=parse_first_int_attr(level_node, ("ResistConfusion",), 0),
+                        roblivion=parse_first_int_attr(level_node, ("ResistOblivion",), 0),
+                        crystal_attr=parse_first_int_attr(level_node, ("CrystalAttr",), 0),
+                        bless_type=parse_first_int_attr(level_node, ("BlessType",), 0),
+                        activated=parse_first_int_attr(level_node, ("Activated",), 0),
+                        add_bless_value=parse_first_int_attr(level_node, ("AddBlessValue",), 0),
+                    )
+
+                if levels:
+                    stats_map[good_id] = levels
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load equip xml %s: %s", EQUIP_XML_PATH, exc)
+
+    _EQUIP_STATS = stats_map
+    return _EQUIP_STATS
+
+
+def get_title_stats_map() -> Dict[int, TitleStats]:
+    global _TITLE_STATS
+    if _TITLE_STATS is not None:
+        return _TITLE_STATS
+
+    stats_map: Dict[int, TitleStats] = {}
+    if os.path.exists(TITLE_XML_PATH):
+        try:
+            root = ET.parse(TITLE_XML_PATH).getroot()
+            for title in root.findall(".//Title"):
+                honor_id = parse_int_attr(title, ("ID", "HonorID"), 0)
+                if not honor_id or parse_int_attr(title, ("FunType",), 0) != 1:
+                    continue
+                stats_map[honor_id] = TitleStats(
+                    hp_max=parse_first_int_attr(title, ("HpMax", "HPMax"), 0),
+                    mp_max=parse_first_int_attr(title, ("MpMax", "MPMax"), 0),
+                    attack=parse_first_int_attr(title, ("Atk", "Attack"), 0),
+                    mattact=parse_first_int_attr(title, ("Matk", "MAtk", "Mattact"), 0),
+                    defense=parse_first_int_attr(title, ("Def", "Defense"), 0),
+                    mdefense=parse_first_int_attr(title, ("Mdef", "MDefense"), 0),
+                    speed=parse_first_int_attr(title, ("Speed",), 0),
+                    spirit=parse_first_int_attr(title, ("Spirit",), 0),
+                    resume=parse_first_int_attr(title, ("Resume",), 0),
+                    hit=parse_first_int_attr(title, ("Hit",), 0),
+                    dodge=parse_first_int_attr(title, ("Dodge",), 0),
+                    crit=parse_first_int_attr(title, ("Crit",), 0),
+                    fightback=parse_first_int_attr(title, ("FightBack",), 0),
+                )
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load title xml %s: %s", TITLE_XML_PATH, exc)
+
+    _TITLE_STATS = stats_map
+    return _TITLE_STATS
 
 
 def get_commodity_items() -> Dict[int, Tuple[Tuple[int, ...], Tuple[int, ...]]]:
@@ -2228,6 +2699,61 @@ def pack_item_stack(stack: ItemStack) -> bytes:
     return struct.pack(">IIi", stack.good_id, stack.grid_id, stack.count)
 
 
+def pack_role_attr_points(profile: RoleProfile) -> bytes:
+    return struct.pack(
+        ">HHHHHH",
+        protocol_ushort(profile.stamina),
+        protocol_ushort(profile.strength),
+        protocol_ushort(profile.endurance),
+        protocol_ushort(profile.agility),
+        protocol_ushort(profile.intelligence),
+        protocol_ushort(profile.remaining_points),
+    )
+
+
+def pack_auto_attr_points(profile: RoleProfile) -> bytes:
+    bonus = collect_person_stat_bonus(profile)
+    return (
+        pack_role_attr_points(profile)
+        + struct.pack(
+            ">II",
+            profile.max_health + bonus.hp_max,
+            profile.max_mana + bonus.mp_max,
+        )
+        + struct.pack(
+            ">HHHHHHHHH",
+            protocol_ushort(profile.attack + bonus.attack),
+            protocol_ushort(profile.defense + bonus.defense),
+            protocol_ushort(profile.speed + bonus.speed),
+            protocol_ushort(profile.spirit + bonus.spirit),
+            protocol_ushort(profile.recovery + bonus.resume),
+            protocol_ushort(profile.hit + bonus.hit),
+            protocol_ushort(profile.dodge + bonus.dodge),
+            protocol_ushort(profile.critical + bonus.crit),
+            protocol_ushort(profile.counter + bonus.fightback),
+        )
+    )
+
+
+def pack_reset_attr_point_response(
+    pet_id: int,
+    remaining_points: int,
+    health: int,
+    mana: int,
+    max_health: int,
+    max_mana: int,
+) -> bytes:
+    return struct.pack(
+        ">IHIIII",
+        protocol_uint(pet_id),
+        protocol_ushort(remaining_points),
+        protocol_uint(health),
+        protocol_uint(mana),
+        protocol_uint(max_health),
+        protocol_uint(max_mana),
+    )
+
+
 def pack_change_cloth_notice(profile: RoleProfile, equips: Tuple[EquipItem, ...]) -> bytes:
     body = struct.pack(
         ">IIII",
@@ -2245,12 +2771,85 @@ def pack_cloth_info(equip: EquipItem) -> bytes:
     return struct.pack(">IIH", equip.unique_id, equip.good_id, equip.level)
 
 
-def get_equip_stats(good_id: int) -> EquipStats:
-    return EQUIP_TEMPLATES.get(good_id, EquipStats())
+def get_equip_stats(good_id: int, level: int = 0) -> EquipStats:
+    levels = get_equip_stats_map().get(good_id)
+    if not levels:
+        return EquipStats()
+    if level in levels:
+        return levels[level]
+    if 0 in levels:
+        return levels[0]
+    return levels[sorted(levels)[0]]
+
+
+def get_title_stats(honor_id: int) -> TitleStats:
+    return get_title_stats_map().get(honor_id, TitleStats())
+
+
+def collect_person_stat_bonus(
+    profile: RoleProfile,
+    equips: Tuple[EquipItem, ...] = (),
+    include_equips: bool = False,
+) -> PersonStatBonus:
+    title_stats = get_title_stats(profile.honor_id)
+    bonus = PersonStatBonus(
+        hp_max=title_stats.hp_max,
+        mp_max=title_stats.mp_max,
+        attack=title_stats.attack,
+        defense=title_stats.defense,
+        mdefense=title_stats.mdefense,
+        speed=title_stats.speed,
+        spirit=title_stats.spirit,
+        resume=title_stats.resume,
+        hit=title_stats.hit,
+        dodge=title_stats.dodge,
+        crit=title_stats.crit,
+        fightback=title_stats.fightback,
+    )
+
+    if include_equips:
+        for equip in equips:
+            stats = get_equip_stats(equip.good_id, equip.level)
+            bonus.hp_max += stats.hp_max
+            bonus.mp_max += stats.mp_max
+            bonus.attack += stats.attack
+            bonus.defense += stats.defense
+            bonus.mdefense += stats.mdefense
+            bonus.speed += stats.speed
+            bonus.spirit += stats.spirit
+            bonus.resume += stats.resume
+            bonus.hit += stats.hit
+            bonus.dodge += stats.dodge
+            bonus.crit += stats.crit
+            bonus.fightback += stats.fightback
+
+    return bonus
+
+
+def pack_person_battle_stats(profile: RoleProfile, bonus: PersonStatBonus) -> bytes:
+    return struct.pack(
+        ">HHHHHHHHHHHHHHHH",
+        protocol_ushort(profile.attack + bonus.attack),
+        protocol_ushort(profile.defense + bonus.defense),
+        protocol_ushort(profile.magic_defense + bonus.mdefense),
+        protocol_ushort(profile.speed + bonus.speed),
+        protocol_ushort(profile.spirit + bonus.spirit),
+        protocol_ushort(profile.recovery + bonus.resume),
+        protocol_ushort(profile.hit + bonus.hit),
+        protocol_ushort(profile.dodge + bonus.dodge),
+        protocol_ushort(profile.critical + bonus.crit),
+        protocol_ushort(profile.counter + bonus.fightback),
+        protocol_ushort(profile.poison_resist),
+        protocol_ushort(profile.stone_resist),
+        protocol_ushort(profile.sleep_resist),
+        protocol_ushort(profile.curse_resist),
+        protocol_ushort(profile.confusion_resist),
+        protocol_ushort(profile.forget_resist),
+    )
 
 
 def pack_equip_item(equip: EquipItem) -> bytes:
-    stats = get_equip_stats(equip.good_id)
+    stats = get_equip_stats(equip.good_id, equip.level)
     body = struct.pack(
         ">IIIHIIHHii",
         equip.unique_id,
@@ -2331,34 +2930,7 @@ def pack_more_person_info(
     profile: RoleProfile,
     equips: Tuple[EquipItem, ...],
 ) -> bytes:
-    equip_hp = 0
-    equip_mp = 0
-    equip_attack = 0
-    equip_defense = 0
-    equip_mdefense = 0
-    equip_speed = 0
-    equip_spirit = 0
-    equip_restore = 0
-    equip_hit = 0
-    equip_dodge = 0
-    equip_crit = 0
-    equip_fightback = 0
-
-    for equip in equips:
-        stats = get_equip_stats(equip.good_id)
-        equip_hp += stats.hp_max
-        equip_mp += stats.mp_max
-        equip_attack += stats.attack
-        equip_defense += stats.defense
-        equip_mdefense += stats.mdefense
-        equip_speed += stats.speed
-        equip_spirit += stats.spirit
-        equip_restore += stats.resume
-        equip_hit += stats.hit
-        equip_dodge += stats.dodge
-        equip_crit += stats.crit
-        equip_fightback += stats.fightback
-
+    bonus = collect_person_stat_bonus(profile, equips, include_equips=True)
     body = b""
     body += struct.pack(">I", profile.user_id)
     body += fixed_bytes(profile.nick, 16)
@@ -2408,7 +2980,11 @@ def pack_more_person_info(
     )
 
     # hp, mp
-    body += struct.pack(">II", profile.health + equip_hp, profile.mana + equip_mp)
+    body += struct.pack(
+        ">II",
+        profile.health + bonus.hp_max,
+        profile.mana + bonus.mp_max,
+    )
 
     # earth, water, fire, wind
     body += struct.pack(
@@ -2442,29 +3018,15 @@ def pack_more_person_info(
     )
 
     # max health, max mana.
-    body += struct.pack(">II", profile.max_health + equip_hp, profile.max_mana + equip_mp)
+    body += struct.pack(
+        ">II",
+        profile.max_health + bonus.hp_max,
+        profile.max_mana + bonus.mp_max,
+    )
 
     # attack, defense, magic defense, speed, spirit, recovery,
     # hit, dodge, critical, counter, six resistance values.
-    body += struct.pack(
-        ">HHHHHHHHHHHHHHHH",
-        profile.attack + equip_attack,
-        profile.defense + equip_defense,
-        profile.magic_defense + equip_mdefense,
-        profile.speed + equip_speed,
-        profile.spirit + equip_spirit,
-        profile.recovery + equip_restore,
-        profile.hit + equip_hit,
-        profile.dodge + equip_dodge,
-        profile.critical + equip_crit,
-        profile.counter + equip_fightback,
-        profile.poison_resist,
-        profile.stone_resist,
-        profile.sleep_resist,
-        profile.curse_resist,
-        profile.confusion_resist,
-        profile.forget_resist,
-    )
+    body += pack_person_battle_stats(profile, bonus)
 
     # 32-byte unused string, then detailed equipped item count.
     body += fixed_bytes("", 32)
@@ -2477,6 +3039,7 @@ def pack_more_person_info(
 def pack_simple_person_info(
     profile: RoleProfile, equips: Tuple[EquipItem, ...] = ()
 ) -> bytes:
+    bonus = collect_person_stat_bonus(profile)
     body = b""
     body += struct.pack(">I", profile.user_id)
     body += fixed_bytes(profile.nick, 16)
@@ -2514,10 +3077,10 @@ def pack_simple_person_info(
     # health, mana, max health, max mana, injuredLevel, changeBodyID.
     body += struct.pack(
         ">IIIIII",
-        profile.health,
-        profile.mana,
-        profile.max_health,
-        profile.max_mana,
+        profile.health + bonus.hp_max,
+        profile.mana + bonus.mp_max,
+        profile.max_health + bonus.hp_max,
+        profile.max_mana + bonus.mp_max,
         profile.injured_level,
         profile.change_body_id,
     )
@@ -2565,6 +3128,7 @@ def pack_simple_person_info(
 
 
 def pack_person_info(profile: RoleProfile, equips: Tuple[EquipItem, ...] = ()) -> bytes:
+    bonus = collect_person_stat_bonus(profile)
     body = b""
     body += struct.pack(">I", profile.user_id)
     body += fixed_bytes(profile.nick, 16)
@@ -2617,7 +3181,11 @@ def pack_person_info(profile: RoleProfile, equips: Tuple[EquipItem, ...] = ()) -
     )
 
     # health, mana.
-    body += struct.pack(">II", profile.health, profile.mana)
+    body += struct.pack(
+        ">II",
+        profile.health + bonus.hp_max,
+        profile.mana + bonus.mp_max,
+    )
 
     # earth, water, fire, wind
     body += struct.pack(
@@ -2653,31 +3221,13 @@ def pack_person_info(profile: RoleProfile, equips: Tuple[EquipItem, ...] = ()) -
         ">IIII",
         profile.auto_hp,
         profile.auto_mp,
-        profile.max_health,
-        profile.max_mana,
+        profile.max_health + bonus.hp_max,
+        profile.max_mana + bonus.mp_max,
     )
 
     # attack, defense, magic defense, speed, spirit, recovery,
     # hit, dodge, critical, counter, six resistance values.
-    body += struct.pack(
-        ">HHHHHHHHHHHHHHHH",
-        profile.attack,
-        profile.defense,
-        profile.magic_defense,
-        profile.speed,
-        profile.spirit,
-        profile.recovery,
-        profile.hit,
-        profile.dodge,
-        profile.critical,
-        profile.counter,
-        profile.poison_resist,
-        profile.stone_resist,
-        profile.sleep_resist,
-        profile.curse_resist,
-        profile.confusion_resist,
-        profile.forget_resist,
-    )
+    body += pack_person_battle_stats(profile, bonus)
 
     # continueLoginDays and a 28-byte unused string.
     body += struct.pack(">I", profile.continue_login_days)
