@@ -8,8 +8,8 @@
 - 宠物技能新增、删除、解锁、显示异常
 - 宠物转生、成长值、等级重置
 - 精灵经验树、房屋经验树信息、给角色或宠物分经验
-- `1551/1552/1553/1554/1559/1564`
-- `1601/1602/1605/1607`
+- `1551/1552/1553/1554/1558/1559/1564`
+- `1601/1602/1605/1607/1611`
 - `1036/2000/2001/4003`
 
 本文档记录本轮宠物系统补全后的事实来源、协议入口、数据库约束和验证方式。修改前仍应以客户端反编译读取顺序为准，不要凭字段名猜包体。
@@ -61,8 +61,10 @@
 - `1552 CMD_PET_CHANGE_NICK`：修改昵称，读取 `petID:uint + 16字节昵称`。
 - `1553 CMD_PET_GETINFO`：单只宠物详情，返回完整 `PetInfo`。
 - `1554 CMD_PET_GETLIST`：宠物列表，先 `count:uint`，后接多条完整 `PetInfo`。
+- `1558 CMD_PET_FOLLOW`：设置精灵是否跟随。请求体 `petID:uint`，`0` 表示隐藏；响应体 `userID:uint + petID:uint + petTypeID:uint + petRace:ubyte + petNick:UTFBytes(16) + petLevel:uint`。跟随状态以 `role_profiles.follow_pet_id` 为准，并广播给同地图玩家。
 - `1559 CMD_STORAGE_PET_LIST`：仓库宠物列表。
 - `1564 CMD_GET_HOUSE_PET_COUNT`：仓库宠物数量。
+- `1611 CMD_PET_LIST_CHANGE_FLAG`：宠物列表里的位置/状态同步，响应体同 `1551`。优先按 5 个 `petID:uint` 槽位解析：槽 0 主战 `STATUS_BATTLE = 3`，槽 1/2 待命 `STATUS_WAIT = 2`，槽 3/4 辅助 `STATUS_ASSIST = 4`，`0` 表示空位；也兼容 `petID:uint + status:uint`、`count:uint + petID/status...` 等批量状态对。只有请求体单独一个 `petID` 时，才按当前状态推断：主战改待命，非主战改主战。
 
 `1554` 不能放入通用零数量返回集合，否则宠物背包能打开但没有宠物。
 

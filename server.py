@@ -50,6 +50,7 @@ CMD_PET_CHANGE_FLAG = 1551
 CMD_PET_CHANGE_NICK = 1552
 CMD_PET_GETINFO = 1553
 CMD_PET_GETLIST = 1554
+CMD_PET_FOLLOW = 1558
 CMD_STORAGE_PET_LIST = 1559
 CMD_GET_HOUSE_PET_COUNT = 1564
 CMD_SKILL_PET_ADD = 1601
@@ -57,6 +58,7 @@ CMD_SKILL_GETLIST = 1602
 CMD_SKILL_PET_DEL = 1605
 CMD_SKILL_UNLOCK_PET = 1607
 CMD_GET_XING = 1610
+CMD_PET_LIST_CHANGE_FLAG = 1611
 CMD_GET_RAND_RANGE = 1706
 CMD_TREASURE_GET_SERVER_TREASURES = 1904
 CMD_MAZE_GET_STATE = 1909
@@ -119,9 +121,18 @@ PET_STATUS_IDLE = 1
 PET_STATUS_WAIT = 2
 PET_STATUS_BATTLE = 3
 PET_STATUS_ASSIST = 4
-PET_REINCARNATION_MIN_LEVEL = 50
-PET_REINCARNATION_MAX_DEGREE = 255
+PET_BAG_STATUSES = (
+    PET_STATUS_IDLE,
+    PET_STATUS_WAIT,
+    PET_STATUS_BATTLE,
+    PET_STATUS_ASSIST,
+)
+PET_REINCARNATION_BASE_LEVEL = 50
+PET_REINCARNATION_LEVEL_STEP = 5
+PET_REINCARNATION_MAX_REQUIRED_LEVEL = 95
+PET_REINCARNATION_MAX_DEGREE = 10
 PET_REINCARNATION_GROWTH_BONUS = 25
+PET_REINCARNATION_SKILL_LEVEL = 1
 PET_ATTR_POINTS_PER_LEVEL = 4
 PET_MAX_LEVEL = 99
 MALL_MODULE_XML_PATH = os.path.join("res", "config", "mallmodule.xml")
@@ -337,6 +348,7 @@ class RoleProfile:
     confusion_resist: int = 0
     forget_resist: int = 0
     continue_login_days: int = 1
+    follow_pet_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -476,6 +488,7 @@ ROLE_PROFILE_COLUMNS = (
     "confusion_resist",
     "forget_resist",
     "continue_login_days",
+    "follow_pet_id",
 )
 
 PET_COLUMNS = (
@@ -689,7 +702,8 @@ class ServerDatabase:
                 curse_resist INTEGER NOT NULL,
                 confusion_resist INTEGER NOT NULL,
                 forget_resist INTEGER NOT NULL,
-                continue_login_days INTEGER NOT NULL
+                continue_login_days INTEGER NOT NULL,
+                follow_pet_id INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS user_titles (
@@ -764,6 +778,10 @@ class ServerDatabase:
                 )
                 existing_columns.remove(old_name)
                 existing_columns.add(new_name)
+        if "follow_pet_id" not in existing_columns:
+            self.conn.execute(
+                "ALTER TABLE role_profiles ADD COLUMN follow_pet_id INTEGER NOT NULL DEFAULT 0"
+            )
         self.conn.commit()
 
     def migrate_pet_columns(self) -> None:
@@ -1304,7 +1322,7 @@ class HeroLoginServer:
                 response[HEADER_LEN:],
             )
             return
-        if packet.cmd not in (CMD_WALK, CMD_CHANGE_CLOTH):
+        if packet.cmd not in (CMD_WALK, CMD_CHANGE_CLOTH, CMD_PET_FOLLOW):
             return
         await self.broadcast_to_same_map(
             packet.user_id,
@@ -1422,7 +1440,7 @@ class HeroLoginServer:
                 body=pack_simple_person_info(
                     profile,
                     self.get_dressed_equips(packet.user_id),
-                    self.get_active_pet(packet.user_id),
+                    self.get_follow_pet(packet.user_id),
                 ),
             )
         if packet.cmd == CMD_GET_MORE_USERINFO:
@@ -1467,12 +1485,16 @@ class HeroLoginServer:
             return self.handle_get_item_list(packet)
         if packet.cmd == CMD_PET_CHANGE_FLAG:
             return self.handle_pet_change_flag(packet)
+        if packet.cmd == CMD_PET_LIST_CHANGE_FLAG:
+            return self.handle_pet_list_change_flag(packet)
         if packet.cmd == CMD_PET_CHANGE_NICK:
             return self.handle_pet_change_nick(packet)
         if packet.cmd == CMD_PET_GETINFO:
             return self.handle_pet_getinfo(packet)
         if packet.cmd == CMD_PET_GETLIST:
             return self.handle_pet_getlist(packet)
+        if packet.cmd == CMD_PET_FOLLOW:
+            return self.handle_pet_follow(packet)
         if packet.cmd == CMD_GET_HOUSE_PET_COUNT:
             return self.handle_get_house_pet_count(packet)
         if packet.cmd == CMD_SKILL_PET_ADD:
@@ -1563,7 +1585,7 @@ class HeroLoginServer:
             body += pack_simple_person_info(
                 profile,
                 self.get_dressed_equips(user_id),
-                self.get_active_pet(user_id),
+                self.get_follow_pet(user_id),
             )
         logging.info(
             "list map player user=%s map=%s count=%s players=%s",
@@ -1594,7 +1616,7 @@ class HeroLoginServer:
         body = pack_login_protocol(
             profile,
             self.get_dressed_equips(packet.user_id),
-            self.get_active_pet(packet.user_id),
+            self.get_follow_pet(packet.user_id),
         )
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
@@ -1852,12 +1874,132 @@ class HeroLoginServer:
             return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
         return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
 
-    def handle_pet_change_flag(self, packet: Packet) -> bytes:
+    def handle_pet_follow(self, packet: Packet) -> bytes:
         pet_id = read_uint(packet.body, 0, 0)
-        status = read_uint(packet.body, 4, PET_STATUS_IDLE)
+        profile = self.get_role_profile(packet.user_id)
+        pet: Optional[PetInfo] = None
+        if pet_id:
+            pet = self.get_pets(packet.user_id).get(pet_id)
+            if pet is None or pet.status == PET_STATUS_DEPOT:
+                logging.warning(
+                    "invalid pet follow user=%s pet=%s",
+                    packet.user_id,
+                    pet_id,
+                )
+                return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+            profile.follow_pet_id = pet.pet_id
+        else:
+            profile.follow_pet_id = 0
+        self.db.save_role_profile(profile)
+        body = pack_pet_follow_response(packet.user_id, pet)
+        logging.info(
+            "pet follow user=%s pet=%s",
+            packet.user_id,
+            profile.follow_pet_id,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=body)
+
+    def handle_pet_list_change_flag(self, packet: Packet) -> bytes:
+        pets = self.get_pets(packet.user_id)
+        parsed = parse_pet_list_change_body(packet.body)
+        logging.info(
+            "pet list status request user=%s len=%s body=%s parsed=%s",
+            packet.user_id,
+            len(packet.body),
+            packet.body.hex(),
+            parsed,
+        )
+        if parsed is None:
+            return self.handle_pet_change_flag(packet, default_status=None)
+
+        assignments, replace_all = parsed
+        for pet_id, status in assignments:
+            pet = pets.get(pet_id)
+            if pet is None or pet.status == PET_STATUS_DEPOT or status not in PET_BAG_STATUSES:
+                logging.warning(
+                    "invalid pet list status user=%s pet=%s status=%s body=%s",
+                    packet.user_id,
+                    pet_id,
+                    status,
+                    packet.body.hex(),
+                )
+                return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        assigned_statuses = {pet_id: status for pet_id, status in assignments}
+        wait_status_pet_id = 0
+        if replace_all:
+            old_battle_pet_id = next(
+                (
+                    pet.pet_id
+                    for pet in pets.values()
+                    if pet.status == PET_STATUS_BATTLE
+                    and assigned_statuses.get(pet.pet_id) != PET_STATUS_BATTLE
+                ),
+                0,
+            )
+            for pet in pets.values():
+                if pet.status == PET_STATUS_DEPOT:
+                    continue
+                new_status = assigned_statuses.get(pet.pet_id, PET_STATUS_IDLE)
+                if pet.status != new_status:
+                    pet.status = new_status
+                    self.db.save_pet(packet.user_id, pet)
+            wait_status_pet_id = old_battle_pet_id
+        else:
+            for pet_id, status in assignments:
+                pet = pets[pet_id]
+                if status == PET_STATUS_BATTLE:
+                    for other in pets.values():
+                        if other.pet_id != pet.pet_id and other.status == PET_STATUS_BATTLE:
+                            other.status = PET_STATUS_WAIT
+                            wait_status_pet_id = other.pet_id
+                            self.db.save_pet(packet.user_id, other)
+                pet.status = status
+                self.db.save_pet(packet.user_id, pet)
+
+        current_pet_id = next(
+            (
+                pet.pet_id
+                for pet in pets.values()
+                if pet.status == PET_STATUS_BATTLE
+            ),
+            assignments[0][0] if assignments else 0,
+        )
+        body = struct.pack(">II", current_pet_id, wait_status_pet_id)
+        logging.info(
+            "pet list status user=%s current=%s wait_pet=%s assignments=%s replace_all=%s",
+            packet.user_id,
+            current_pet_id,
+            wait_status_pet_id,
+            assignments,
+            replace_all,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=body)
+
+    def handle_pet_change_flag(
+        self, packet: Packet, default_status: Optional[int] = PET_STATUS_IDLE
+    ) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
         pets = self.get_pets(packet.user_id)
         pet = pets.get(pet_id)
-        if pet is None or status not in (
+        if pet is None:
+            logging.warning(
+                "invalid pet status change user=%s cmd=%s pet=%s body=%s",
+                packet.user_id,
+                packet.cmd,
+                pet_id,
+                packet.body.hex(),
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+        if default_status is None and len(packet.body) < 8:
+            status = PET_STATUS_WAIT if pet.status == PET_STATUS_BATTLE else PET_STATUS_BATTLE
+        else:
+            status = read_uint(
+                packet.body,
+                4,
+                PET_STATUS_IDLE if default_status is None else default_status,
+            )
+        if status not in (
             PET_STATUS_DEPOT,
             PET_STATUS_IDLE,
             PET_STATUS_WAIT,
@@ -1865,10 +2007,12 @@ class HeroLoginServer:
             PET_STATUS_ASSIST,
         ):
             logging.warning(
-                "invalid pet status change user=%s pet=%s status=%s",
+                "invalid pet status change user=%s cmd=%s pet=%s status=%s body=%s",
                 packet.user_id,
+                packet.cmd,
                 pet_id,
                 status,
+                packet.body.hex(),
             )
             return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
 
@@ -1884,11 +2028,13 @@ class HeroLoginServer:
         self.db.save_pet(packet.user_id, pet)
         body = struct.pack(">II", pet.pet_id, wait_status_pet_id)
         logging.info(
-            "pet status user=%s pet=%s status=%s wait_pet=%s",
+            "pet status user=%s cmd=%s pet=%s status=%s wait_pet=%s body=%s",
             packet.user_id,
+            packet.cmd,
             pet.pet_id,
             status,
             wait_status_pet_id,
+            packet.body.hex(),
         )
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
@@ -2030,14 +2176,6 @@ class HeroLoginServer:
         if pet is None:
             logging.warning("unknown pet reincarnation user=%s pet=%s", packet.user_id, pet_id)
             return pack_packet(packet.cmd, packet.user_id, result=0, error=200611)
-        if pet.level < PET_REINCARNATION_MIN_LEVEL:
-            logging.warning(
-                "pet reincarnation level too low user=%s pet=%s level=%s",
-                packet.user_id,
-                pet.pet_id,
-                pet.level,
-            )
-            return pack_packet(packet.cmd, packet.user_id, result=0, error=200611)
         if pet.reincarnation_degree >= PET_REINCARNATION_MAX_DEGREE:
             logging.warning(
                 "pet reincarnation max degree user=%s pet=%s degree=%s",
@@ -2046,6 +2184,16 @@ class HeroLoginServer:
                 pet.reincarnation_degree,
             )
             return pack_packet(packet.cmd, packet.user_id, result=0, error=200610)
+        required_level = required_pet_reincarnation_level(pet.reincarnation_degree)
+        if pet.level < required_level:
+            logging.warning(
+                "pet reincarnation level too low user=%s pet=%s level=%s required=%s",
+                packet.user_id,
+                pet.pet_id,
+                pet.level,
+                required_level,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=200611)
 
         old_level = pet.level
         old_growth = pet.grow_value
@@ -2061,16 +2209,18 @@ class HeroLoginServer:
         )
         pet.additional_growth += PET_REINCARNATION_GROWTH_BONUS
         pet.grow_value += PET_REINCARNATION_GROWTH_BONUS
+        reset_pet_skills_for_reincarnation(pet)
         refresh_pet_derived_stats(pet)
         self.db.save_pet(packet.user_id, pet)
         logging.info(
-            "pet reincarnation user=%s pet=%s old_level=%s degree=%s growth=%s->%s",
+            "pet reincarnation user=%s pet=%s old_level=%s degree=%s growth=%s->%s skills=%s",
             packet.user_id,
             pet.pet_id,
             old_level,
             pet.reincarnation_degree,
             old_growth,
             pet.grow_value,
+            len(pet.skills),
         )
         return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
 
@@ -2673,6 +2823,17 @@ class HeroLoginServer:
                 return pet
         return None
 
+    def get_follow_pet(self, user_id: int) -> Optional[PetInfo]:
+        profile = self.get_role_profile(user_id)
+        if not profile.follow_pet_id:
+            return None
+        pet = self.get_pets(user_id).get(profile.follow_pet_id)
+        if pet is None or pet.status == PET_STATUS_DEPOT:
+            profile.follow_pet_id = 0
+            self.db.save_role_profile(profile)
+            return None
+        return pet
+
     def get_house_state(self, user_id: int) -> HouseState:
         if user_id not in self.house_states:
             self.house_states[user_id] = self.db.load_house_state(user_id)
@@ -2766,6 +2927,58 @@ def read_uint(body: bytes, offset: int, default: int = 0) -> int:
     if offset < 0 or offset + 4 > len(body):
         return default
     return struct.unpack(">I", body[offset : offset + 4])[0]
+
+
+def parse_pet_list_change_body(
+    body: bytes,
+) -> Optional[Tuple[List[Tuple[int, int]], bool]]:
+    if len(body) < 8 or len(body) % 4 != 0:
+        return None
+
+    values = [
+        struct.unpack(">I", body[offset : offset + 4])[0]
+        for offset in range(0, len(body), 4)
+    ]
+    if len(values) == 5:
+        return pet_slot_assignments(values), True
+    if len(values) == 6 and values[0] == 5:
+        return pet_slot_assignments(values[1:]), True
+    if len(values) >= 3 and len(values) == 1 + values[0] * 2:
+        return pet_status_pair_assignments(values[1:]), False
+    if len(values) > 2 and len(values) % 2 == 0:
+        return pet_status_pair_assignments(values), False
+    return None
+
+
+def pet_slot_assignments(values: List[int]) -> List[Tuple[int, int]]:
+    slot_statuses = (
+        PET_STATUS_BATTLE,
+        PET_STATUS_WAIT,
+        PET_STATUS_WAIT,
+        PET_STATUS_ASSIST,
+        PET_STATUS_ASSIST,
+    )
+    assignments: List[Tuple[int, int]] = []
+    seen_pet_ids: Set[int] = set()
+    for index, pet_id in enumerate(values[: len(slot_statuses)]):
+        if pet_id == 0 or pet_id in seen_pet_ids:
+            continue
+        seen_pet_ids.add(pet_id)
+        assignments.append((pet_id, slot_statuses[index]))
+    return assignments
+
+
+def pet_status_pair_assignments(values: List[int]) -> List[Tuple[int, int]]:
+    assignments: List[Tuple[int, int]] = []
+    seen_pet_ids: Set[int] = set()
+    for index in range(0, len(values), 2):
+        pet_id = values[index]
+        status = values[index + 1]
+        if pet_id == 0 or pet_id in seen_pet_ids:
+            continue
+        seen_pet_ids.add(pet_id)
+        assignments.append((pet_id, status))
+    return assignments
 
 
 def read_ushort(body: bytes, offset: int, default: int = 0) -> int:
@@ -2969,6 +3182,25 @@ def refresh_pet_derived_stats(pet: PetInfo) -> None:
     pet.avoid_rate = max(0, quick // 3 + growth_bonus // 2)
     pet.bisha = max(0, strength // 5 + growth_bonus // 4)
     pet.fight_back = max(0, endurance // 6 + growth_bonus // 5)
+
+
+def reset_pet_skills_for_reincarnation(pet: PetInfo) -> None:
+    pet.skills = tuple(
+        PetSkill(
+            skill_id=skill.skill_id,
+            level=PET_REINCARNATION_SKILL_LEVEL,
+            experience=0,
+        )
+        for skill in pet.skills
+    )
+
+
+def required_pet_reincarnation_level(reincarnation_degree: int) -> int:
+    return min(
+        PET_REINCARNATION_MAX_REQUIRED_LEVEL,
+        PET_REINCARNATION_BASE_LEVEL
+        + max(0, int(reincarnation_degree)) * PET_REINCARNATION_LEVEL_STEP,
+    )
 
 
 def normalize_role_progress(profile: RoleProfile) -> bool:
@@ -3727,6 +3959,10 @@ def pack_pet_summary(pet: Optional[PetInfo]) -> bytes:
         + fixed_bytes(pet.nick, 16)
         + struct.pack(">I", protocol_uint(pet.level))
     )
+
+
+def pack_pet_follow_response(user_id: int, pet: Optional[PetInfo]) -> bytes:
+    return struct.pack(">I", protocol_uint(user_id)) + pack_pet_summary(pet)
 
 
 def pack_house_get_info(profile: RoleProfile, house_state: HouseState) -> bytes:
