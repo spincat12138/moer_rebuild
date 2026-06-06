@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import struct
@@ -56,12 +57,15 @@ CMD_GET_HOUSE_PET_COUNT = 1564
 CMD_PET_RESET_ATTR_POINT = 1565
 CMD_PERSON_PET_RESET_ATTRIBUTE = 1586
 CMD_SET_PET_ATTRIBUTE_FLAG = 1587
+CMD_SKILL_ADD = 1600
 CMD_SKILL_PET_ADD = 1601
 CMD_SKILL_GETLIST = 1602
 CMD_AUTO_PET_ALLOCATE_ATTRPOINTS = 1603
+CMD_SKILL_DEL = 1604
 CMD_SKILL_PET_DEL = 1605
 CMD_PET_ALLOCATE_ATTRPOINTS = 1606
 CMD_SKILL_UNLOCK_PET = 1607
+CMD_SKILL_EXP_SHARE = 1609
 CMD_GET_XING = 1610
 CMD_PET_LIST_CHANGE_FLAG = 1611
 CMD_GET_RAND_RANGE = 1706
@@ -156,6 +160,17 @@ PET_XML_PATH = os.path.join(
     "ClientCoreDLL_binary",
     "169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin",
 )
+NPC_SKILLS_XML_PATH = os.path.join("res", "config", "npcSkills.xml")
+SKILL_XML_PATH = os.path.join(
+    "decompiled",
+    "ClientCoreDLL_binary",
+    "157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin",
+)
+DEFAULT_ROLE_SKILL_LEVEL = 1
+DEFAULT_ROLE_SKILL_EXP = 0
+DEFAULT_SKILL_BASE_EXP = 1800
+MAX_ROLE_SKILL_LEVEL = 10
+SKILL_LEVEL_EXP_RATIOS = (0, 1, 4, 11, 25, 46, 74, 102, 137, 179)
 PET_STYLE_MAGIC = 2
 LEVEL_EXP_XML_PATH = os.path.join(
     "decompiled",
@@ -244,6 +259,25 @@ class PetSkill:
     skill_id: int
     level: int = 1
     experience: int = 0
+
+
+@dataclass
+class RoleSkill:
+    skill_id: int
+    level: int = DEFAULT_ROLE_SKILL_LEVEL
+    experience: int = DEFAULT_ROLE_SKILL_EXP
+
+
+@dataclass
+class RoleSkillState:
+    user_id: int
+    skill_tree_exp: int = 0
+
+
+@dataclass(frozen=True)
+class SkillMetadata:
+    base_exp: int
+    phase_levels_by_job: Dict[int, Tuple[int, ...]]
 
 
 @dataclass
@@ -682,6 +716,20 @@ class ServerDatabase:
                 PRIMARY KEY (user_id, pet_id, skill_id)
             );
 
+            CREATE TABLE IF NOT EXISTS role_skills (
+                user_id INTEGER NOT NULL,
+                skill_id INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                experience INTEGER NOT NULL,
+                PRIMARY KEY (user_id, skill_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS role_skill_states (
+                user_id INTEGER PRIMARY KEY,
+                skill_tree_exp INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS role_profiles (
                 user_id INTEGER PRIMARY KEY,
                 nick TEXT NOT NULL,
@@ -909,6 +957,97 @@ class ServerDatabase:
                 update_clause=update_clause,
             ),
             values,
+        )
+        self.conn.commit()
+
+    def load_role_skills(self, user_id: int) -> Dict[int, RoleSkill]:
+        rows = self.conn.execute(
+            """
+            SELECT skill_id, level, experience
+            FROM role_skills
+            WHERE user_id=?
+            ORDER BY skill_id
+            """,
+            (user_id,),
+        ).fetchall()
+        return {
+            int(skill_id): RoleSkill(
+                skill_id=int(skill_id),
+                level=max(1, min(int(level), 255)),
+                experience=max(0, int(experience)),
+            )
+            for skill_id, level, experience in rows
+        }
+
+    def save_role_skill(self, user_id: int, skill: RoleSkill) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO role_skills (user_id, skill_id, level, experience)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, skill_id) DO UPDATE SET
+                level=excluded.level,
+                experience=excluded.experience
+            """,
+            (
+                user_id,
+                skill.skill_id,
+                max(1, min(int(skill.level), 255)),
+                max(0, int(skill.experience)),
+            ),
+        )
+        self.conn.commit()
+
+    def save_role_skills(self, user_id: int, skills: Dict[int, RoleSkill]) -> None:
+        self.conn.execute("DELETE FROM role_skills WHERE user_id=?", (user_id,))
+        for skill in skills.values():
+            self.conn.execute(
+                """
+                INSERT INTO role_skills (user_id, skill_id, level, experience)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    skill.skill_id,
+                    max(1, min(int(skill.level), 255)),
+                    max(0, int(skill.experience)),
+                ),
+            )
+        self.conn.commit()
+
+    def delete_role_skill(self, user_id: int, skill_id: int) -> None:
+        self.conn.execute(
+            "DELETE FROM role_skills WHERE user_id=? AND skill_id=?",
+            (user_id, skill_id),
+        )
+        self.conn.commit()
+
+    def load_role_skill_state(self, user_id: int) -> RoleSkillState:
+        row = self.conn.execute(
+            """
+            SELECT skill_tree_exp
+            FROM role_skill_states
+            WHERE user_id=?
+            """,
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return RoleSkillState(user_id=user_id)
+        return RoleSkillState(user_id=user_id, skill_tree_exp=max(0, int(row[0])))
+
+    def save_role_skill_state(self, state: RoleSkillState) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO role_skill_states (user_id, skill_tree_exp, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                skill_tree_exp=excluded.skill_tree_exp,
+                updated_at=excluded.updated_at
+            """,
+            (
+                state.user_id,
+                max(0, int(state.skill_tree_exp)),
+                int(time.time()),
+            ),
         )
         self.conn.commit()
 
@@ -1264,6 +1403,8 @@ class HeroLoginServer:
         self.task_states: Dict[int, Dict[int, TaskState]] = {}
         self.task_end_nodes = load_task_end_nodes()
         self.role_profiles: Dict[int, RoleProfile] = {}
+        self.role_skills: Dict[int, Dict[int, RoleSkill]] = {}
+        self.role_skill_states: Dict[int, RoleSkillState] = {}
         self.item_stacks: Dict[int, Dict[int, ItemStack]] = {}
         self.equip_items: Dict[int, Dict[int, EquipItem]] = {}
         self.pet_infos: Dict[int, Dict[int, PetInfo]] = {}
@@ -1573,18 +1714,24 @@ class HeroLoginServer:
             return self.handle_person_pet_reset_attribute(packet)
         if packet.cmd == CMD_SET_PET_ATTRIBUTE_FLAG:
             return self.handle_set_pet_attribute_flag(packet)
+        if packet.cmd == CMD_SKILL_ADD:
+            return self.handle_skill_add(packet)
         if packet.cmd == CMD_SKILL_PET_ADD:
             return self.handle_skill_pet_add(packet)
         if packet.cmd == CMD_SKILL_GETLIST:
-            return pack_packet(packet.cmd, packet.user_id, body=struct.pack(">II", 0, 0))
+            return self.handle_skill_getlist(packet)
         if packet.cmd == CMD_AUTO_PET_ALLOCATE_ATTRPOINTS:
             return self.handle_auto_pet_allocate_attrpoints(packet)
+        if packet.cmd == CMD_SKILL_DEL:
+            return self.handle_skill_del(packet)
         if packet.cmd == CMD_SKILL_PET_DEL:
             return self.handle_skill_pet_del(packet)
         if packet.cmd == CMD_PET_ALLOCATE_ATTRPOINTS:
             return self.handle_pet_allocate_attrpoints(packet)
         if packet.cmd == CMD_SKILL_UNLOCK_PET:
             return self.handle_skill_unlock_pet(packet)
+        if packet.cmd == CMD_SKILL_EXP_SHARE:
+            return self.handle_skill_exp_share(packet)
         if packet.cmd == CMD_TASK_GET_ALL_TASK_INFO:
             return self.handle_get_all_task_info(packet)
         if packet.cmd == CMD_TASK_SUBMIT_BUFFER_AND_ACCEPT_TASK:
@@ -2413,6 +2560,101 @@ class HeroLoginServer:
         )
         return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
 
+    def handle_skill_getlist(self, packet: Packet) -> bytes:
+        host_id = read_uint(packet.body, 0, 0)
+        skills = self.get_role_skills(packet.user_id)
+        skill_state = self.get_role_skill_state(packet.user_id)
+        logging.info(
+            "role skill list user=%s host=%s count=%s total_exp=%s",
+            packet.user_id,
+            host_id,
+            len(skills),
+            skill_state.skill_tree_exp,
+        )
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=pack_role_skill_list(skills, skill_state.skill_tree_exp),
+        )
+
+    def handle_skill_add(self, packet: Packet) -> bytes:
+        npc_id = read_uint(packet.body, 0, 0)
+        skill_id = read_uint(packet.body, 4, 0)
+        if skill_id <= 0:
+            logging.warning(
+                "invalid role skill add user=%s npc=%s skill=%s",
+                packet.user_id,
+                npc_id,
+                skill_id,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        default_skill = role_study_skills().get(skill_id)
+        level = default_skill.level if default_skill is not None else DEFAULT_ROLE_SKILL_LEVEL
+        skill = self.set_role_skill(packet.user_id, skill_id, level)
+        if skill is None:
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+        profile = self.get_role_profile(packet.user_id)
+        logging.info(
+            "role skill add user=%s npc=%s skill=%s level=%s",
+            packet.user_id,
+            npc_id,
+            skill.skill_id,
+            skill.level,
+        )
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=pack_role_skill_study(skill, profile, cost=0),
+        )
+
+    def handle_skill_del(self, packet: Packet) -> bytes:
+        skill_id = read_uint(packet.body, 0, 0)
+        if skill_id <= 0:
+            logging.warning("invalid role skill del user=%s skill=%s", packet.user_id, skill_id)
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        self.delete_role_skill(packet.user_id, skill_id)
+        logging.info("role skill del user=%s skill=%s", packet.user_id, skill_id)
+        return pack_packet(packet.cmd, packet.user_id)
+
+    def handle_skill_exp_share(self, packet: Packet) -> bytes:
+        skill_id = read_uint(packet.body, 0, 0)
+        experience = read_uint(packet.body, 4, 0)
+        skills = self.get_role_skills(packet.user_id)
+        skill_state = self.get_role_skill_state(packet.user_id)
+        if skill_id <= 0 or skill_id not in skills or experience <= 0:
+            logging.warning(
+                "invalid role skill exp share user=%s skill=%s exp=%s",
+                packet.user_id,
+                skill_id,
+                experience,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=200254)
+        if skill_state.skill_tree_exp < experience:
+            logging.warning(
+                "role skill exp share not enough user=%s skill=%s exp=%s tree_exp=%s",
+                packet.user_id,
+                skill_id,
+                experience,
+                skill_state.skill_tree_exp,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=200014)
+
+        skill = self.add_role_skill_experience(packet.user_id, skill_id, experience)
+        if skill is None:
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=200254)
+        logging.info(
+            "role skill exp share user=%s skill=%s add_exp=%s skill_level=%s skill_exp=%s tree_exp=%s",
+            packet.user_id,
+            skill.skill_id,
+            experience,
+            skill.level,
+            skill.experience,
+            skill_state.skill_tree_exp,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_skill_exp_share(skill))
+
     def handle_skill_pet_add(self, packet: Packet) -> bytes:
         npc_id = read_uint(packet.body, 0, 0)
         pet_id = read_uint(packet.body, 4, 0)
@@ -2931,6 +3173,71 @@ class HeroLoginServer:
             self.role_profiles[user_id] = profile
         return self.role_profiles[user_id]
 
+    def get_role_skills(self, user_id: int) -> Dict[int, RoleSkill]:
+        if user_id not in self.role_skills:
+            skills = self.db.load_role_skills(user_id)
+            self.role_skills[user_id] = skills
+        return self.role_skills[user_id]
+
+    def get_role_skill_state(self, user_id: int) -> RoleSkillState:
+        if user_id not in self.role_skill_states:
+            self.role_skill_states[user_id] = self.db.load_role_skill_state(user_id)
+        return self.role_skill_states[user_id]
+
+    def set_role_skill(
+        self,
+        user_id: int,
+        skill_id: int,
+        level: int = DEFAULT_ROLE_SKILL_LEVEL,
+        experience: int = DEFAULT_ROLE_SKILL_EXP,
+    ) -> Optional[RoleSkill]:
+        if skill_id <= 0:
+            return None
+        skills = self.get_role_skills(user_id)
+        existing = skills.get(skill_id)
+        if existing is not None:
+            level = max(existing.level, level)
+            experience = max(existing.experience, experience)
+        skill = RoleSkill(
+            skill_id=skill_id,
+            level=max(1, min(level, 255)),
+            experience=max(0, experience),
+        )
+        skills[skill_id] = skill
+        self.db.save_role_skill(user_id, skill)
+        return skill
+
+    def delete_role_skill(self, user_id: int, skill_id: int) -> None:
+        skills = self.get_role_skills(user_id)
+        skills.pop(skill_id, None)
+        self.db.delete_role_skill(user_id, skill_id)
+
+    def add_role_skill_experience(
+        self, user_id: int, skill_id: int, experience: int
+    ) -> Optional[RoleSkill]:
+        skills = self.get_role_skills(user_id)
+        skill = skills.get(skill_id)
+        if skill is None or skill_id <= 0 or experience <= 0:
+            return None
+        state = self.get_role_skill_state(user_id)
+        if state.skill_tree_exp < experience:
+            return None
+        state.skill_tree_exp -= experience
+        profile = self.get_role_profile(user_id)
+        max_level = role_skill_max_level(profile, skill.skill_id)
+        skill.experience = min(
+            max_role_skill_experience(skill.skill_id, max_level),
+            max(0, skill.experience + experience),
+        )
+        skill.level = role_skill_level_for_experience(
+            skill.skill_id,
+            skill.experience,
+            max_level,
+        )
+        self.db.save_role_skill(user_id, skill)
+        self.db.save_role_skill_state(state)
+        return skill
+
     def sync_profile_position(
         self,
         user_id: int,
@@ -3197,6 +3504,153 @@ def parse_range_request(body: bytes) -> Tuple[int, int]:
         return 1, 10
     start, end = struct.unpack(">II", body[:8])
     return start, end
+
+
+def parse_int_list(value: str) -> Tuple[int, ...]:
+    values: List[int] = []
+    for token in re.findall(r"\d+", value or ""):
+        values.append(int(token))
+    return tuple(values)
+
+
+def clone_role_skills(skills: Dict[int, RoleSkill]) -> Dict[int, RoleSkill]:
+    return {
+        skill_id: RoleSkill(
+            skill_id=skill.skill_id,
+            level=skill.level,
+            experience=skill.experience,
+        )
+        for skill_id, skill in skills.items()
+    }
+
+
+def role_study_skills() -> Dict[int, RoleSkill]:
+    global _ROLE_STUDY_SKILLS
+    if _ROLE_STUDY_SKILLS is not None:
+        return clone_role_skills(_ROLE_STUDY_SKILLS)
+
+    skills: Dict[int, RoleSkill] = {}
+    if os.path.exists(NPC_SKILLS_XML_PATH):
+        try:
+            with open(NPC_SKILLS_XML_PATH, "rb") as file:
+                text = file.read().decode("utf-8", errors="ignore")
+            role_list_pattern = re.compile(r'RoleStudyList="([^"]*)"')
+            role_level_pattern = re.compile(r'RoleStudyLv="([^"]*)"')
+            for match in re.finditer(r"<Npc\b[^>]*>", text):
+                node = match.group(0)
+                list_match = role_list_pattern.search(node)
+                if list_match is None:
+                    continue
+                skill_ids = parse_int_list(list_match.group(1))
+                level_match = role_level_pattern.search(node)
+                levels = parse_int_list(level_match.group(1) if level_match else "")
+                for index, skill_id in enumerate(skill_ids):
+                    level = levels[index] if index < len(levels) else DEFAULT_ROLE_SKILL_LEVEL
+                    existing = skills.get(skill_id)
+                    if existing is None or level > existing.level:
+                        skills[skill_id] = RoleSkill(
+                            skill_id=skill_id,
+                            level=max(1, min(level, 255)),
+                            experience=DEFAULT_ROLE_SKILL_EXP,
+                        )
+        except OSError as exc:
+            logging.warning("failed to load role skills %s: %s", NPC_SKILLS_XML_PATH, exc)
+
+    if not skills:
+        for skill_id in (101, 102, 103, 106, 108, 112, 501, 1001):
+            skills[skill_id] = RoleSkill(skill_id=skill_id)
+    _ROLE_STUDY_SKILLS = clone_role_skills(skills)
+    return clone_role_skills(skills)
+
+
+def get_skill_metadata_map() -> Dict[int, SkillMetadata]:
+    global _SKILL_METADATA
+    if _SKILL_METADATA is not None:
+        return _SKILL_METADATA
+
+    metadata: Dict[int, SkillMetadata] = {}
+    if os.path.exists(SKILL_XML_PATH):
+        try:
+            root = ET.parse(SKILL_XML_PATH).getroot()
+            for skill_node in root.findall(".//Skill"):
+                skill_id = parse_int_attr(skill_node, ("ID",), 0)
+                if skill_id <= 0:
+                    continue
+                phase_levels_by_job: Dict[int, Tuple[int, ...]] = {}
+                for job_node in skill_node.findall("Job"):
+                    job_id = parse_int_attr(job_node, ("ID",), 0)
+                    phase_levels = parse_int_list_attr(job_node.get("PhaseLevel", "") or "")
+                    if job_id != 0 and phase_levels:
+                        phase_levels_by_job[job_id] = phase_levels
+                metadata[skill_id] = SkillMetadata(
+                    base_exp=parse_int_attr(
+                        skill_node,
+                        ("BaseExp", "baseExp"),
+                        DEFAULT_SKILL_BASE_EXP,
+                    ),
+                    phase_levels_by_job=phase_levels_by_job,
+                )
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load skill xml %s: %s", SKILL_XML_PATH, exc)
+
+    _SKILL_METADATA = metadata
+    return _SKILL_METADATA
+
+
+def get_skill_base_exps() -> Dict[int, int]:
+    return {
+        skill_id: metadata.base_exp
+        for skill_id, metadata in get_skill_metadata_map().items()
+    }
+
+
+def profession_matches(bit_career_id: int, career_id: int) -> bool:
+    if bit_career_id < 0:
+        return bit_career_id == -1 and career_id != 0
+    if career_id < 0:
+        return False
+    return (bit_career_id & (1 << career_id)) != 0
+
+
+def skill_phase_levels(skill_id: int, career_id: int) -> Tuple[int, ...]:
+    metadata = get_skill_metadata_map().get(skill_id)
+    if metadata is None:
+        return ()
+    for job_id, phase_levels in metadata.phase_levels_by_job.items():
+        if profession_matches(job_id, career_id):
+            return phase_levels
+    return ()
+
+
+def role_skill_max_level(profile: RoleProfile, skill_id: int) -> int:
+    phase_levels = skill_phase_levels(skill_id, profile.profession)
+    phase_index = max(0, profile.profession_pharse)
+    if phase_index < len(phase_levels):
+        return max(DEFAULT_ROLE_SKILL_LEVEL, min(phase_levels[phase_index], MAX_ROLE_SKILL_LEVEL))
+    return MAX_ROLE_SKILL_LEVEL
+
+
+def role_skill_base_exp(skill_id: int) -> int:
+    return max(1, get_skill_base_exps().get(skill_id, DEFAULT_SKILL_BASE_EXP))
+
+
+def role_skill_required_experience(skill_id: int, level: int) -> int:
+    index = max(0, min(level - 1, len(SKILL_LEVEL_EXP_RATIOS) - 1))
+    return role_skill_base_exp(skill_id) * SKILL_LEVEL_EXP_RATIOS[index]
+
+
+def max_role_skill_experience(skill_id: int, max_level: int) -> int:
+    return role_skill_required_experience(skill_id, max_level)
+
+
+def role_skill_level_for_experience(skill_id: int, experience: int, max_level: int) -> int:
+    level = DEFAULT_ROLE_SKILL_LEVEL
+    for next_level in range(DEFAULT_ROLE_SKILL_LEVEL + 1, max_level + 1):
+        if experience >= role_skill_required_experience(skill_id, next_level):
+            level = next_level
+        else:
+            break
+    return level
 
 
 def read_uint(body: bytes, offset: int, default: int = 0) -> int:
@@ -4046,6 +4500,8 @@ _EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
 _TITLE_STATS: Optional[Dict[int, TitleStats]] = None
 _PET_STYLE_IDS: Optional[Dict[int, int]] = None
 _PET_TALENT_SKILL_IDS: Optional[Dict[int, Tuple[int, ...]]] = None
+_ROLE_STUDY_SKILLS: Optional[Dict[int, RoleSkill]] = None
+_SKILL_METADATA: Optional[Dict[int, SkillMetadata]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
@@ -4382,6 +4838,43 @@ def pack_auto_attr_points(profile: RoleProfile) -> bytes:
             protocol_ushort(profile.critical + bonus.crit),
             protocol_ushort(profile.counter + bonus.fightback),
         )
+    )
+
+
+def pack_role_skill_info(skill: RoleSkill) -> bytes:
+    return struct.pack(
+        ">IBI",
+        protocol_uint(skill.skill_id),
+        protocol_ubyte(skill.level, DEFAULT_ROLE_SKILL_LEVEL),
+        protocol_uint(skill.experience),
+    )
+
+
+def pack_role_skill_list(skills: Dict[int, RoleSkill], total_exp: int) -> bytes:
+    ordered_skills = tuple(sorted(skills.values(), key=lambda skill: skill.skill_id))
+    body = struct.pack(
+        ">II",
+        protocol_uint(total_exp),
+        protocol_uint(len(ordered_skills)),
+    )
+    for skill in ordered_skills:
+        body += pack_role_skill_info(skill)
+    return body
+
+
+def pack_role_skill_study(skill: RoleSkill, profile: RoleProfile, cost: int = 0) -> bytes:
+    return (
+        pack_role_skill_info(skill)
+        + struct.pack(">II", protocol_uint(profile.xiaomee), protocol_uint(cost))
+    )
+
+
+def pack_skill_exp_share(skill: RoleSkill) -> bytes:
+    return struct.pack(
+        ">III",
+        protocol_uint(skill.skill_id),
+        protocol_uint(skill.level),
+        protocol_uint(skill.experience),
     )
 
 

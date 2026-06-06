@@ -8,6 +8,7 @@
 
 - 商城、`MallModule`、商城入口图标、`3202/3203` 协议或商城 SWF：`docs/agent/mall.md`
 - 宠物系统、宠物技能、宠物转生、精灵经验树或 `1036/1551/1553/1554/1601/2000/4003` 协议：`docs/agent/pet-system.md`
+- 人物技能系统、技能经验树、`1600/1602/1604/1609` 协议、`npcSkills.xml` 或 `SkillXMLConfig.getSkillPhaseLvList`：`docs/agent/role-skill-system.md`
 
 新增复杂功能规则时，优先放在 `docs/agent/` 或模块目录下的专项 `AGENTS.md`，根文件只保留入口和跨任务约束。
 
@@ -79,6 +80,7 @@
 - 数据库访问集中放在 `ServerDatabase`。
 - 内存缓存和 SQLite 状态必须保持一致。
 - 不要删除用户手动写入 SQLite 的数据。
+- 新建、初始化或补齐游戏数据时，直接在 SQLite 数据库中操作；不要在服务端启动流程、handler 或测试函数中生成测试数据。
 - 不要用静默 fallback、宽泛 `try/except` 或假成功掩盖协议、数据库或资源错误。
 
 ## 资料查找优先级
