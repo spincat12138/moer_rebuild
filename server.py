@@ -53,9 +53,14 @@ CMD_PET_GETLIST = 1554
 CMD_PET_FOLLOW = 1558
 CMD_STORAGE_PET_LIST = 1559
 CMD_GET_HOUSE_PET_COUNT = 1564
+CMD_PET_RESET_ATTR_POINT = 1565
+CMD_PERSON_PET_RESET_ATTRIBUTE = 1586
+CMD_SET_PET_ATTRIBUTE_FLAG = 1587
 CMD_SKILL_PET_ADD = 1601
 CMD_SKILL_GETLIST = 1602
+CMD_AUTO_PET_ALLOCATE_ATTRPOINTS = 1603
 CMD_SKILL_PET_DEL = 1605
+CMD_PET_ALLOCATE_ATTRPOINTS = 1606
 CMD_SKILL_UNLOCK_PET = 1607
 CMD_GET_XING = 1610
 CMD_PET_LIST_CHANGE_FLAG = 1611
@@ -133,12 +138,23 @@ PET_REINCARNATION_MAX_REQUIRED_LEVEL = 95
 PET_REINCARNATION_MAX_DEGREE = 10
 PET_REINCARNATION_GROWTH_BONUS = 25
 PET_REINCARNATION_SKILL_LEVEL = 1
-PET_ATTR_POINTS_PER_LEVEL = 4
+PET_INITIAL_ATTR_POINTS = 0
+PET_ATTR_POINTS_PER_LEVEL = 1
+PET_RESET_ATTRIBUTE_FLAG_INDEX = 8
+PET_RESET_ATTRIBUTE_FLAG_DIRECT = PET_RESET_ATTRIBUTE_FLAG_INDEX
+PET_RESET_ATTRIBUTE_FLAG_MASK = 1 << PET_RESET_ATTRIBUTE_FLAG_INDEX
+PET_RESET_ATTRIBUTE_FLAG = PET_RESET_ATTRIBUTE_FLAG_DIRECT | PET_RESET_ATTRIBUTE_FLAG_MASK
 PET_MAX_LEVEL = 99
 MALL_MODULE_XML_PATH = os.path.join("res", "config", "mallmodule.xml")
 COMMODITY_XML_PATH = os.path.join("res", "config", "commodity.xml")
 EQUIP_XML_PATH = os.path.join("res", "config", "equip.xml")
 TITLE_XML_PATH = os.path.join("res", "config", "titles.xml")
+PET_XML_PATH = os.path.join(
+    "decompiled",
+    "ClientCoreDLL_binary",
+    "169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin",
+)
+PET_STYLE_MAGIC = 2
 LEVEL_EXP_XML_PATH = os.path.join(
     "decompiled",
     "ClientCoreDLL_binary",
@@ -245,6 +261,11 @@ class PetInfo:
     intelligence: int = 0
     attr_point_remain: int = 0
     attr_point_applied: int = 0
+    attr_point_physique: int = 0
+    attr_point_strength: int = 0
+    attr_point_endurance: int = 0
+    attr_point_quick: int = 0
+    attr_point_intelligence: int = 0
     hp: int = 0
     mp: int = 0
     earth: int = 0
@@ -491,6 +512,22 @@ ROLE_PROFILE_COLUMNS = (
     "follow_pet_id",
 )
 
+PET_ATTR_POINT_COLUMNS = (
+    "attr_point_physique",
+    "attr_point_strength",
+    "attr_point_endurance",
+    "attr_point_quick",
+    "attr_point_intelligence",
+)
+PET_ATTR_STAT_COLUMNS = (
+    "physique",
+    "strength",
+    "endurance",
+    "quick",
+    "intelligence",
+)
+PET_ATTR_POINT_PAIRS = tuple(zip(PET_ATTR_STAT_COLUMNS, PET_ATTR_POINT_COLUMNS))
+
 PET_COLUMNS = (
     "pet_id",
     "type_id",
@@ -507,6 +544,11 @@ PET_COLUMNS = (
     "intelligence",
     "attr_point_remain",
     "attr_point_applied",
+    "attr_point_physique",
+    "attr_point_strength",
+    "attr_point_endurance",
+    "attr_point_quick",
+    "attr_point_intelligence",
     "hp",
     "mp",
     "earth",
@@ -599,6 +641,11 @@ class ServerDatabase:
                 intelligence INTEGER NOT NULL,
                 attr_point_remain INTEGER NOT NULL,
                 attr_point_applied INTEGER NOT NULL,
+                attr_point_physique INTEGER NOT NULL DEFAULT 0,
+                attr_point_strength INTEGER NOT NULL DEFAULT 0,
+                attr_point_endurance INTEGER NOT NULL DEFAULT 0,
+                attr_point_quick INTEGER NOT NULL DEFAULT 0,
+                attr_point_intelligence INTEGER NOT NULL DEFAULT 0,
                 hp INTEGER NOT NULL,
                 mp INTEGER NOT NULL,
                 earth INTEGER NOT NULL,
@@ -815,6 +862,14 @@ class ServerDatabase:
                 )
                 existing_columns.remove(old_name)
                 existing_columns.add(new_name)
+        for column in PET_ATTR_POINT_COLUMNS:
+            if column not in existing_columns:
+                self.conn.execute(
+                    "ALTER TABLE pets ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0".format(
+                        column=column
+                    )
+                )
+                existing_columns.add(column)
         self.conn.commit()
 
     def load_role_profile(self, user_id: int) -> Optional[RoleProfile]:
@@ -1417,6 +1472,19 @@ class HeroLoginServer:
             pos_y = read_uint(packet.body, 12, profile.pos_y)
             if map_id == 0:
                 map_id = profile.map_id
+            if not is_valid_map_id(map_id):
+                fallback_map_id, pos_x, pos_y = self.get_spawn_point(packet.user_id)
+                logging.warning(
+                    "invalid enter map user=%s map=%s body=%s fallback=%s pos=%s,%s",
+                    packet.user_id,
+                    map_id,
+                    packet.body.hex(),
+                    fallback_map_id,
+                    pos_x,
+                    pos_y,
+                )
+                map_id = fallback_map_id
+                map_type = 0
             if not is_valid_map_position(pos_x, pos_y):
                 pos_x, pos_y = get_map_default_position(map_id)
                 logging.warning(
@@ -1497,12 +1565,22 @@ class HeroLoginServer:
             return self.handle_pet_follow(packet)
         if packet.cmd == CMD_GET_HOUSE_PET_COUNT:
             return self.handle_get_house_pet_count(packet)
+        if packet.cmd == CMD_PET_RESET_ATTR_POINT:
+            return self.handle_pet_reset_attr_point(packet)
+        if packet.cmd == CMD_PERSON_PET_RESET_ATTRIBUTE:
+            return self.handle_person_pet_reset_attribute(packet)
+        if packet.cmd == CMD_SET_PET_ATTRIBUTE_FLAG:
+            return self.handle_set_pet_attribute_flag(packet)
         if packet.cmd == CMD_SKILL_PET_ADD:
             return self.handle_skill_pet_add(packet)
         if packet.cmd == CMD_SKILL_GETLIST:
             return pack_packet(packet.cmd, packet.user_id, body=struct.pack(">II", 0, 0))
+        if packet.cmd == CMD_AUTO_PET_ALLOCATE_ATTRPOINTS:
+            return self.handle_auto_pet_allocate_attrpoints(packet)
         if packet.cmd == CMD_SKILL_PET_DEL:
             return self.handle_skill_pet_del(packet)
+        if packet.cmd == CMD_PET_ALLOCATE_ATTRPOINTS:
+            return self.handle_pet_allocate_attrpoints(packet)
         if packet.cmd == CMD_SKILL_UNLOCK_PET:
             return self.handle_skill_unlock_pet(packet)
         if packet.cmd == CMD_TASK_GET_ALL_TASK_INFO:
@@ -1768,13 +1846,34 @@ class HeroLoginServer:
         host_id = read_uint(packet.body, 0, 0)
         item_id = read_uint(packet.body, 4, 0)
         if host_id != 0:
-            logging.warning(
-                "pet attr reset is not implemented user=%s host=%s item=%s",
-                packet.user_id,
-                host_id,
-                item_id,
+            pet = self.get_pets(packet.user_id).get(host_id)
+            if pet is None:
+                logging.warning(
+                    "unknown pet bag attr reset user=%s pet=%s item=%s",
+                    packet.user_id,
+                    host_id,
+                    item_id,
+                )
+                return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+            restored = reset_pet_attr_points(pet)
+            self.db.save_pet(packet.user_id, pet)
+            consumed = self.consume_item(packet.user_id, item_id, 1)
+            body = pack_reset_attr_point_response(
+                pet.pet_id,
+                pet.attr_point_remain,
+                pet.hp,
+                pet.mp,
+                pet.hp_max,
+                pet.mp_max,
             )
-            body = pack_reset_attr_point_response(host_id, 0, 0, 0, 0, 0)
+            logging.info(
+                "reset pet attr via bag user=%s pet=%s item=%s consumed=%s restored=%s",
+                packet.user_id,
+                pet.pet_id,
+                item_id,
+                consumed,
+                restored,
+            )
             return pack_packet(packet.cmd, packet.user_id, body=body)
 
         profile = self.get_role_profile(packet.user_id)
@@ -1799,6 +1898,90 @@ class HeroLoginServer:
             profile.remaining_points,
         )
         return pack_packet(packet.cmd, packet.user_id, body=body)
+
+    def handle_pet_reset_attr_point(self, packet: Packet) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
+        item_id = read_uint(packet.body, 4, 0)
+        pet = self.get_pets(packet.user_id).get(pet_id)
+        if pet is None:
+            logging.warning(
+                "unknown pet attr reset user=%s pet=%s item=%s",
+                packet.user_id,
+                pet_id,
+                item_id,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        restored = reset_pet_attr_points(pet)
+        self.db.save_pet(packet.user_id, pet)
+        consumed = self.consume_item(packet.user_id, item_id, 1)
+        logging.info(
+            "reset pet attr user=%s pet=%s item=%s consumed=%s restored=%s",
+            packet.user_id,
+            pet.pet_id,
+            item_id,
+            consumed,
+            restored,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+
+    def handle_person_pet_reset_attribute(self, packet: Packet) -> bytes:
+        target_id = read_uint(packet.body, 0, 0)
+        if target_id == 0:
+            profile = self.get_role_profile(packet.user_id)
+            reset_role_attr_points(profile)
+            self.db.save_role_profile(profile)
+            logging.info("reset role attr via dialog user=%s", packet.user_id)
+            return pack_packet(packet.cmd, packet.user_id)
+
+        pet = self.get_pets(packet.user_id).get(target_id)
+        if pet is None:
+            logging.warning(
+                "unknown pet dialog attr reset user=%s pet=%s",
+                packet.user_id,
+                target_id,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+        restored = reset_pet_attr_points(pet)
+        self.db.save_pet(packet.user_id, pet)
+        logging.info(
+            "reset pet attr via dialog user=%s pet=%s restored=%s",
+            packet.user_id,
+            pet.pet_id,
+            restored,
+        )
+        return pack_packet(packet.cmd, packet.user_id)
+
+    def handle_set_pet_attribute_flag(self, packet: Packet) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
+        flag_name = read_uint(packet.body, 4, 0)
+        flag_value = read_uint(packet.body, 8, 0)
+        pet = self.get_pets(packet.user_id).get(pet_id)
+        if pet is None or flag_name >= 32:
+            logging.warning(
+                "invalid pet attribute flag user=%s pet=%s flag=%s value=%s",
+                packet.user_id,
+                pet_id,
+                flag_name,
+                flag_value,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        bit = pet_attribute_flag_bits(flag_name)
+        if flag_value:
+            pet.flag |= bit
+        else:
+            pet.flag &= ~bit
+        self.db.save_pet(packet.user_id, pet)
+        logging.info(
+            "set pet attribute flag user=%s pet=%s flag=%s value=%s pet_flag=%s",
+            packet.user_id,
+            pet.pet_id,
+            flag_name,
+            flag_value,
+            pet.flag,
+        )
+        return pack_packet(packet.cmd, packet.user_id)
 
     def handle_get_more_userinfo(self, packet: Packet) -> bytes:
         requested_user_id = read_uint(packet.body, 0, packet.user_id) or packet.user_id
@@ -2201,6 +2384,7 @@ class HeroLoginServer:
         pet.experience = 0
         pet.attr_point_remain = 0
         pet.attr_point_applied = 0
+        set_pet_attr_point_allocations(pet, (0, 0, 0, 0, 0))
         pet.injury_lv = 0
         pet.reincarnation_enabled = True
         pet.reincarnation_degree = min(
@@ -2280,6 +2464,51 @@ class HeroLoginServer:
             skill_level,
         )
         return pack_packet(packet.cmd, packet.user_id, body=body)
+
+    def handle_auto_pet_allocate_attrpoints(self, packet: Packet) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
+        pet = self.get_pets(packet.user_id).get(pet_id)
+        if pet is None:
+            logging.warning("unknown pet auto attr user=%s pet=%s", packet.user_id, pet_id)
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        applied = apply_pet_auto_attr_points(pet)
+        self.db.save_pet(packet.user_id, pet)
+        logging.info(
+            "pet auto attr user=%s pet=%s applied=%s magic=%s remaining=%s",
+            packet.user_id,
+            pet.pet_id,
+            applied,
+            is_magic_pet_for_auto_attr(pet),
+            pet.attr_point_remain,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+
+    def handle_pet_allocate_attrpoints(self, packet: Packet) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
+        pet = self.get_pets(packet.user_id).get(pet_id)
+        if pet is None:
+            logging.warning("unknown pet attr user=%s pet=%s", packet.user_id, pet_id)
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        requests = (
+            read_ushort(packet.body, 4, 0),
+            read_ushort(packet.body, 6, 0),
+            read_ushort(packet.body, 8, 0),
+            read_ushort(packet.body, 10, 0),
+            read_ushort(packet.body, 12, 0),
+        )
+        applied = apply_pet_attr_point_increments(pet, requests)
+        self.db.save_pet(packet.user_id, pet)
+        logging.info(
+            "pet attr user=%s pet=%s request=%s applied=%s remaining=%s",
+            packet.user_id,
+            pet.pet_id,
+            requests,
+            applied,
+            pet.attr_point_remain,
+        )
+        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
 
     def handle_skill_pet_del(self, packet: Packet) -> bytes:
         pet_id = read_uint(packet.body, 0, 0)
@@ -2661,22 +2890,39 @@ class HeroLoginServer:
                 )
                 normalize_role_progress(profile)
                 self.db.save_role_profile(profile)
-            elif normalize_role_progress(profile):
-                self.db.save_role_profile(profile)
-            elif not is_valid_map_position(profile.pos_x, profile.pos_y):
-                pos_x, pos_y = get_map_default_position(profile.map_id)
-                logging.warning(
-                    "repair invalid saved position user=%s map=%s old=%s,%s new=%s,%s",
-                    user_id,
-                    profile.map_id,
-                    profile.pos_x,
-                    profile.pos_y,
-                    pos_x,
-                    pos_y,
-                )
-                profile.pos_x = pos_x
-                profile.pos_y = pos_y
-                self.db.save_role_profile(profile)
+            else:
+                changed = normalize_role_progress(profile)
+                if not is_valid_map_id(profile.map_id):
+                    map_id, pos_x, pos_y = self.get_spawn_point(user_id)
+                    logging.warning(
+                        "repair invalid saved map user=%s old_map=%s new_map=%s pos=%s,%s",
+                        user_id,
+                        profile.map_id,
+                        map_id,
+                        pos_x,
+                        pos_y,
+                    )
+                    profile.map_id = map_id
+                    profile.map_type = 0
+                    profile.pos_x = pos_x
+                    profile.pos_y = pos_y
+                    changed = True
+                elif not is_valid_map_position(profile.pos_x, profile.pos_y):
+                    pos_x, pos_y = get_map_default_position(profile.map_id)
+                    logging.warning(
+                        "repair invalid saved position user=%s map=%s old=%s,%s new=%s,%s",
+                        user_id,
+                        profile.map_id,
+                        profile.pos_x,
+                        profile.pos_y,
+                        pos_x,
+                        pos_y,
+                    )
+                    profile.pos_x = pos_x
+                    profile.pos_y = pos_y
+                    changed = True
+                if changed:
+                    self.db.save_role_profile(profile)
             self.role_profiles[user_id] = profile
         return self.role_profiles[user_id]
 
@@ -2691,6 +2937,18 @@ class HeroLoginServer:
         profile = self.get_role_profile(user_id)
         if map_type is None:
             map_type = profile.map_type
+        if not is_valid_map_id(map_id):
+            fallback_map_id, pos_x, pos_y = self.get_spawn_point(user_id)
+            logging.warning(
+                "invalid sync map user=%s map=%s fallback=%s pos=%s,%s",
+                user_id,
+                map_id,
+                fallback_map_id,
+                pos_x,
+                pos_y,
+            )
+            map_id = fallback_map_id
+            map_type = 0
         if not is_valid_map_position(pos_x, pos_y):
             pos_x, pos_y = get_map_default_position(map_id)
         if (
@@ -2805,6 +3063,9 @@ class HeroLoginServer:
     def get_pets(self, user_id: int) -> Dict[int, PetInfo]:
         if user_id not in self.pet_infos:
             self.pet_infos[user_id] = self.db.load_pets(user_id)
+            for pet in self.pet_infos[user_id].values():
+                if normalize_pet_attr_point_pool(pet):
+                    self.db.save_pet(user_id, pet)
         return self.pet_infos[user_id]
 
     def get_bag_pets(self, user_id: int) -> Tuple[PetInfo, ...]:
@@ -2870,7 +3131,17 @@ class HeroLoginServer:
             PET_MAX_LEVEL,
         )
         if pet.level > old_level:
-            pet.attr_point_remain += (pet.level - old_level) * PET_ATTR_POINTS_PER_LEVEL
+            old_total_points = total_pet_attr_points_for_level(old_level)
+            new_total_points = total_pet_attr_points_for_level(pet.level)
+            applied_points = normalized_pet_attr_points_applied(pet, old_level)
+            gained_points = new_total_points - old_total_points
+            max_remaining_points = max(0, new_total_points - applied_points)
+            pet.attr_point_applied = applied_points
+            pet.attr_point_remain = min(
+                max_remaining_points,
+                max(0, pet.attr_point_remain) + gained_points,
+            )
+            pet.flag |= PET_RESET_ATTRIBUTE_FLAG
         refresh_pet_derived_stats(pet)
         self.db.save_pet(user_id, pet)
         return pet
@@ -2996,6 +3267,154 @@ def read_fixed_string(body: bytes, offset: int, size: int) -> str:
 
 def total_attr_points_for_level(level: int) -> int:
     return INITIAL_ATTR_POINTS + max(0, int(level) - 1) * ATTR_POINTS_PER_LEVEL
+
+
+def total_pet_attr_points_for_level(level: int) -> int:
+    return PET_INITIAL_ATTR_POINTS + max(0, int(level) - 1) * PET_ATTR_POINTS_PER_LEVEL
+
+
+def normalized_pet_attr_points_applied(pet: PetInfo, level: Optional[int] = None) -> int:
+    pet_level = pet.level if level is None else level
+    allowed = total_pet_attr_points_for_level(pet_level)
+    applied = max(0, int(pet.attr_point_applied))
+    if applied > allowed:
+        return max(0, allowed - max(0, int(pet.attr_point_remain)))
+    return applied
+
+
+def pet_attr_point_allocations(pet: PetInfo) -> Tuple[int, int, int, int, int]:
+    return tuple(
+        max(0, int(getattr(pet, point_name)))
+        for point_name in PET_ATTR_POINT_COLUMNS
+    )
+
+
+def set_pet_attr_point_allocations(
+    pet: PetInfo, allocations: Tuple[int, int, int, int, int]
+) -> None:
+    for index, point_name in enumerate(PET_ATTR_POINT_COLUMNS):
+        setattr(pet, point_name, max(0, int(allocations[index])))
+
+
+def add_pet_attr_point_allocations(
+    pet: PetInfo, increments: Tuple[int, int, int, int, int]
+) -> None:
+    allocations = []
+    for index, point_name in enumerate(PET_ATTR_POINT_COLUMNS):
+        current_value = max(0, int(getattr(pet, point_name)))
+        allocations.append(current_value + max(0, int(increments[index])))
+    set_pet_attr_point_allocations(pet, tuple(allocations))  # type: ignore
+
+
+def infer_pet_attr_point_allocations(
+    pet: PetInfo,
+    applied: int,
+    existing: Optional[Tuple[int, int, int, int, int]] = None,
+) -> Tuple[int, int, int, int, int]:
+    remaining = max(0, int(applied))
+    allocations = [0, 0, 0, 0, 0]
+    if existing is not None:
+        for index, value in enumerate(existing):
+            allocations[index] = max(0, int(value))
+        remaining = max(0, remaining - sum(allocations))
+
+    weighted_stats = []
+    for index, stat_name in enumerate(PET_ATTR_STAT_COLUMNS):
+        current_value = max(0, int(getattr(pet, stat_name)))
+        capacity = max(0, current_value - allocations[index])
+        weighted_stats.append((capacity, index))
+    weighted_stats.sort(reverse=True)
+
+    for capacity, index in weighted_stats:
+        if remaining <= 0:
+            break
+        value = min(capacity, remaining)
+        allocations[index] += value
+        remaining -= value
+    return tuple(allocations)  # type: ignore
+
+
+def normalize_pet_attr_point_allocations(pet: PetInfo, applied: int) -> Tuple[int, int, int, int, int]:
+    applied = max(0, int(applied))
+    allocations = pet_attr_point_allocations(pet)
+    total = sum(allocations)
+    if applied <= 0:
+        return (0, 0, 0, 0, 0)
+    if total == applied:
+        return allocations
+    if total == 0:
+        return infer_pet_attr_point_allocations(pet, applied)
+    if total < applied:
+        return infer_pet_attr_point_allocations(pet, applied, allocations)
+
+    remaining = applied
+    normalized = []
+    for value in allocations:
+        kept = min(max(0, int(value)), remaining)
+        normalized.append(kept)
+        remaining -= kept
+    return tuple(normalized)  # type: ignore
+
+
+def normalize_pet_attr_point_pool(pet: PetInfo) -> bool:
+    allowed = total_pet_attr_points_for_level(pet.level)
+    applied = normalized_pet_attr_points_applied(pet)
+    remaining = max(0, int(pet.attr_point_remain))
+    normalized_remaining = min(remaining, max(0, allowed - applied))
+    if applied + normalized_remaining < allowed:
+        normalized_remaining = allowed - applied
+
+    old_flag = pet.flag
+    old_allocations = pet_attr_point_allocations(pet)
+    normalized_allocations = normalize_pet_attr_point_allocations(pet, applied)
+    if applied > 0 or normalized_remaining > 0:
+        pet.flag |= PET_RESET_ATTRIBUTE_FLAG
+
+    changed = (
+        pet.attr_point_applied != applied
+        or pet.attr_point_remain != normalized_remaining
+        or pet.flag != old_flag
+        or old_allocations != normalized_allocations
+    )
+    pet.attr_point_applied = applied
+    pet.attr_point_remain = normalized_remaining
+    set_pet_attr_point_allocations(pet, normalized_allocations)
+    return changed
+
+
+def pet_attribute_flag_bits(flag_name: int) -> int:
+    bit = 1 << flag_name
+    if flag_name == PET_RESET_ATTRIBUTE_FLAG_INDEX:
+        bit |= PET_RESET_ATTRIBUTE_FLAG_DIRECT
+    return bit
+
+
+def get_pet_style_ids() -> Dict[int, int]:
+    global _PET_STYLE_IDS
+    if _PET_STYLE_IDS is not None:
+        return _PET_STYLE_IDS
+
+    style_ids: Dict[int, int] = {}
+    if os.path.exists(PET_XML_PATH):
+        try:
+            root = ET.parse(PET_XML_PATH).getroot()
+            for pet_node in root.findall(".//Type"):
+                type_id = parse_int_attr(pet_node, ("ID",), 0)
+                style_id = parse_int_attr(pet_node, ("Style",), 0)
+                if type_id:
+                    style_ids[type_id] = style_id
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load pet xml %s: %s", PET_XML_PATH, exc)
+
+    _PET_STYLE_IDS = style_ids
+    return _PET_STYLE_IDS
+
+
+def is_magic_pet_for_auto_attr(pet: PetInfo) -> bool:
+    style_id = get_pet_style_ids().get(pet.type_id)
+    if style_id is not None:
+        return style_id == PET_STYLE_MAGIC
+    return max(0, pet.intelligence) > max(0, pet.strength)
 
 
 def allocated_attr_points(profile: RoleProfile) -> int:
@@ -3182,6 +3601,78 @@ def refresh_pet_derived_stats(pet: PetInfo) -> None:
     pet.avoid_rate = max(0, quick // 3 + growth_bonus // 2)
     pet.bisha = max(0, strength // 5 + growth_bonus // 4)
     pet.fight_back = max(0, endurance // 6 + growth_bonus // 5)
+
+
+def apply_pet_auto_attr_points(pet: PetInfo) -> int:
+    normalize_pet_attr_point_pool(pet)
+    allowed = total_pet_attr_points_for_level(pet.level)
+    applied = pet.attr_point_applied
+    available = min(max(0, pet.attr_point_remain), max(0, allowed - applied))
+    if available <= 0:
+        pet.attr_point_remain = min(max(0, pet.attr_point_remain), max(0, allowed - applied))
+        refresh_pet_derived_stats(pet)
+        return 0
+
+    if is_magic_pet_for_auto_attr(pet):
+        pet.intelligence += available
+        applied_allocations = (0, 0, 0, 0, available)
+    else:
+        pet.strength += available
+        applied_allocations = (0, available, 0, 0, 0)
+
+    pet.attr_point_applied = applied + available
+    pet.attr_point_remain = max(0, pet.attr_point_remain - available)
+    add_pet_attr_point_allocations(pet, applied_allocations)
+    refresh_pet_derived_stats(pet)
+    return available
+
+
+def apply_pet_attr_point_increments(
+    pet: PetInfo, requests: Tuple[int, int, int, int, int]
+) -> Tuple[int, int, int, int, int]:
+    normalize_pet_attr_point_pool(pet)
+    remaining = pet.attr_point_remain
+    applied = []
+    for requested in requests:
+        value = max(0, int(requested))
+        value = min(value, remaining)
+        applied.append(value)
+        remaining -= value
+
+    pet.physique += applied[0]
+    pet.strength += applied[1]
+    pet.endurance += applied[2]
+    pet.quick += applied[3]
+    pet.intelligence += applied[4]
+    pet.attr_point_remain = remaining
+    pet.attr_point_applied += sum(applied)
+    add_pet_attr_point_allocations(pet, tuple(applied))  # type: ignore
+    refresh_pet_derived_stats(pet)
+    return tuple(applied)  # type: ignore
+
+
+def reset_pet_attr_points(pet: PetInfo) -> int:
+    normalize_pet_attr_point_pool(pet)
+    allowed = total_pet_attr_points_for_level(pet.level)
+    removed = retract_pet_attr_point_allocations(pet)
+    pet.attr_point_applied = 0
+    pet.attr_point_remain = allowed
+    set_pet_attr_point_allocations(pet, (0, 0, 0, 0, 0))
+    pet.flag |= PET_RESET_ATTRIBUTE_FLAG
+    refresh_pet_derived_stats(pet)
+    return removed
+
+
+def retract_pet_attr_point_allocations(pet: PetInfo) -> int:
+    removed = 0
+    for stat_name, point_name in PET_ATTR_POINT_PAIRS:
+        current_value = max(0, int(getattr(pet, stat_name)))
+        allocated = max(0, int(getattr(pet, point_name)))
+        decrement = min(current_value, allocated)
+        setattr(pet, stat_name, current_value - decrement)
+        setattr(pet, point_name, 0)
+        removed += decrement
+    return removed
 
 
 def reset_pet_skills_for_reincarnation(pet: PetInfo) -> None:
@@ -3426,6 +3917,10 @@ def is_valid_map_position(pos_x: int, pos_y: int) -> bool:
     return 0 < pos_x <= MAX_MAP_POS and 0 < pos_y <= MAX_MAP_POS
 
 
+def is_valid_map_id(map_id: int) -> bool:
+    return map_id > 0 and os.path.exists(os.path.join("res", "map", f"{map_id}.xml"))
+
+
 def get_map_default_position(map_id: int) -> Tuple[int, int]:
     path = os.path.join("res", "map", f"{map_id}.xml")
     try:
@@ -3510,6 +4005,7 @@ _COMMODITY_ITEMS: Optional[Dict[int, Tuple[Tuple[int, ...], Tuple[int, ...]]]] =
 _MALL_ITEM_INFOS: Optional[Dict[int, MallCommodityInfo]] = None
 _EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
 _TITLE_STATS: Optional[Dict[int, TitleStats]] = None
+_PET_STYLE_IDS: Optional[Dict[int, int]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:

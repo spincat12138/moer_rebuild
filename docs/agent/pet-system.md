@@ -8,8 +8,8 @@
 - 宠物技能新增、删除、解锁、显示异常
 - 宠物转生、成长值、等级重置
 - 精灵经验树、房屋经验树信息、给角色或宠物分经验
-- `1551/1552/1553/1554/1558/1559/1564`
-- `1601/1602/1605/1607/1611`
+- `1551/1552/1553/1554/1558/1559/1564/1565/1586/1587`
+- `1601/1602/1603/1605/1606/1607/1611`
 - `1036/2000/2001/4003`
 
 本文档记录本轮宠物系统补全后的事实来源、协议入口、数据库约束和验证方式。修改前仍应以客户端反编译读取顺序为准，不要凭字段名猜包体。
@@ -26,6 +26,7 @@
   - `decompiled\ExpTreeModule_as3`
   - `decompiled\MatureExperienceModule_as3`
   - `decompiled\MatureExperiencePanelModule_as3`
+- 宠物静态配置 XML：`decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin`
 - 等级经验 XML：`decompiled\ClientCoreDLL_binary\172_com.mole2.core.config.xml.LevelExp_expXmlCls_com.mole2.core.config.xml.LevelExp_expXmlCls.bin`
 
 ## 数据库事实来源
@@ -53,6 +54,40 @@
 
 后续改技能时优先查资源、配置和反编译模块，不要只按面板显示补硬编码。
 
+## 宠物静态配置
+
+宠物名字、种族、偏向、属性相性、种族基数、捕捉地点、描述等静态资料，以客户端内置 `PetXMLConfig` XML 为准：
+
+```text
+decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
+```
+
+不要在服务端按宠物 ID 手写名字、种族、物理/魔法偏向或五项成长系数；需要这些资料时，应解析该 XML 的 `Type` 节点。
+
+常用字段：
+
+- `ID`：宠物类型 ID，对应 `PetInfo.type_id` / 客户端 `typeID`。
+- `Name`：宠物名字，客户端 `PetXMLConfig.getPetName()` 读取；如果 `MonsterName` 不为空，客户端会优先显示 `MonsterName`。
+- `Race`：宠物种族，客户端 `PetXMLConfig.getPetRace()` 读取。
+- `Style`：宠物偏向，客户端 `PetXMLConfig.getPetStyleID()` 读取；`0/1` 为物理型，`2` 为魔法型。
+- `Earth/Water/Fire/Wind`：地、水、火、风属性相性。
+- `PhysiFactor/StrenFactor/EndurFactor/QuickFactor/IntelFactor`：体力、力量、耐力、速度、智力种族基数。
+- `SkillsBar`：技能格相关配置。
+- `CaptureAdd/CaptureArea`：捕捉地图和面板显示捕捉地点。
+- `Desc`：宠物描述。
+- `ResID`：存在时用于覆盖资源 ID；客户端 `getPetResID()` 会优先返回 `ResID`。
+
+五项种族基数的客户端换算逻辑见 `PetXMLConfig.getPetPhysiFactor()`、`getPetStrenFactor()`、`getPetEndurFactor()`、`getPetQuickFactor()`、`getPetIntelFactor()`：
+
+```text
+small = raw // 10
+raw % 10 in [3, 7] -> small + 0.5
+raw % 10 in [0, 2] -> small
+raw % 10 in [8, 9] -> small + 1
+```
+
+例如 `PhysiFactor="23"` 会显示/计算为 `2.5`，`IntelFactor="5"` 会显示/计算为 `0.5`。后续涉及宠物初始值、成长展示、偏向判断或图鉴资料时，应先查该 XML 和客户端 `PetXMLConfig`/`PetInfoUtils`，不要从现有数据库五维反推静态配置。
+
 ## 宠物协议
 
 当前服务端已补过的宠物协议：
@@ -64,9 +99,145 @@
 - `1558 CMD_PET_FOLLOW`：设置精灵是否跟随。请求体 `petID:uint`，`0` 表示隐藏；响应体 `userID:uint + petID:uint + petTypeID:uint + petRace:ubyte + petNick:UTFBytes(16) + petLevel:uint`。跟随状态以 `role_profiles.follow_pet_id` 为准，并广播给同地图玩家。
 - `1559 CMD_STORAGE_PET_LIST`：仓库宠物列表。
 - `1564 CMD_GET_HOUSE_PET_COUNT`：仓库宠物数量。
+- `1565 CMD_PET_RESET_ATTR_POINT`：宠物配点重置，返回完整 `PetInfo`。
+- `1586 CMD_PERSON_PET_RESET_ATTRIBUTE`：角色/宠物配点重置对话入口，`target_id = 0` 表示角色，非 0 表示宠物。
+- `1587 CMD_SET_PET_ATTRIBUTE_FLAG`：设置宠物配点相关 flag。
 - `1611 CMD_PET_LIST_CHANGE_FLAG`：宠物列表里的位置/状态同步，响应体同 `1551`。优先按 5 个 `petID:uint` 槽位解析：槽 0 主战 `STATUS_BATTLE = 3`，槽 1/2 待命 `STATUS_WAIT = 2`，槽 3/4 辅助 `STATUS_ASSIST = 4`，`0` 表示空位；也兼容 `petID:uint + status:uint`、`count:uint + petID/status...` 等批量状态对。只有请求体单独一个 `petID` 时，才按当前状态推断：主战改待命，非主战改主战。
 
 `1554` 不能放入通用零数量返回集合，否则宠物背包能打开但没有宠物。
+
+## 宠物努力值与配点
+
+宠物努力值规则不同于人物属性点：
+
+- 1 级初始可分配点为 `0`。
+- 每升 1 级增加 `1` 点。
+- `PET_MAX_LEVEL = 99` 时总计 `98` 点。
+- 单一计算入口应使用 `total_pet_attr_points_for_level(level)`。
+- 升级时只按新旧等级总额差值增加 `attr_point_remain`，不要直接修改五维属性。
+
+宠物努力值池字段：
+
+- `attr_point_remain`：剩余可分配点。
+- `attr_point_applied`：已分配总点数。
+- `attr_point_physique`
+- `attr_point_strength`
+- `attr_point_endurance`
+- `attr_point_quick`
+- `attr_point_intelligence`
+
+五个 `attr_point_*` 分布字段的总和应等于 `attr_point_applied`。重置配点时必须按这些分布字段逐项扣回，不能再按当前力量/智力或主属性猜测扣点。
+
+旧数据库没有分布记录时，加载宠物时可用归一化逻辑从当前五维中保守推断一次，并写回数据库；之后所有手动加点、推荐加点、重置都应维护这份分布记录。
+
+## 宠物配点协议
+
+### `1603 CMD_AUTO_PET_ALLOCATE_ATTRPOINTS`
+
+用途：宠物“推荐加点”。
+
+请求体：
+
+```text
+petID:uint
+```
+
+响应体：
+
+```text
+完整 PetInfo
+```
+
+客户端会用返回的 `PetInfo` 替换本地宠物数据。
+
+推荐规则：
+
+- 读取客户端同源宠物配置 `PetXMLConfig` 的 `Style` 字段。
+- `Style == 2` 表示魔法型，推荐点全部加 `intelligence`。
+- `Style == 0/1` 表示物理型，推荐点全部加 `strength`。
+- 若配置缺失，服务端可保守回退为 `intelligence > strength` 时视为魔法型，否则物理型。
+
+配置来源：
+
+```text
+decompiled/ClientCoreDLL_binary/169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
+```
+
+客户端显示映射：
+
+```text
+PetInfoUtils.PET_STYLENAME_ARRAY = ["物理型", "物理型", "魔法型"]
+PetXMLConfig.getPetStyleID(typeID) -> Type.@Style
+```
+
+### `1606 CMD_PET_ALLOCATE_ATTRPOINTS`
+
+用途：宠物手动加点。
+
+请求体：
+
+```text
+petID:uint
+physique:ushort
+strength:ushort
+endurance:ushort
+quick:ushort
+intelligence:ushort
+```
+
+响应体：
+
+```text
+完整 PetInfo
+```
+
+服务端只允许消耗 `attr_point_remain` 内的点数；加点后必须更新：
+
+- 对应五维属性。
+- `attr_point_remain`。
+- `attr_point_applied`。
+- 五项加点分布字段。
+- 派生属性，如 `hp/mp/attack/defense/speed/spirit` 等。
+
+## 宠物配点重置
+
+已接入的相关入口：
+
+- `1115 CMD_BAG_RESET_ATTR_POINT`：当 `host_id != 0` 时重置宠物配点。
+- `1565 CMD_PET_RESET_ATTR_POINT`
+- `1586 CMD_PERSON_PET_RESET_ATTRIBUTE`
+- `1587 CMD_SET_PET_ATTRIBUTE_FLAG`
+
+重置宠物配点时：
+
+1. 先归一化努力值池和分布字段。
+2. 按五项分布字段从 `physique/strength/endurance/quick/intelligence` 中扣回。
+3. 清空五项分布字段。
+4. 设置 `attr_point_applied = 0`。
+5. 设置 `attr_point_remain = total_pet_attr_points_for_level(pet.level)`。
+6. 刷新派生属性。
+7. 保存 SQLite。
+
+不要用“固定扣力量/智力”或“当前最大属性”作为常规重置逻辑；这些只能作为旧数据缺少分布记录时的一次性推断。
+
+## 宠物配点 flag 兼容
+
+客户端存在两种读法：
+
+- `Utils.getBinnaryBit(flag, 8)`：按 bit index 读取，对应掩码 `1 << 8 = 256`。
+- `PetFlagFilter(8)`：直接用 `8` 做按位过滤。
+
+为了兼容两种客户端模块，服务端使用：
+
+```text
+PET_RESET_ATTRIBUTE_FLAG_DIRECT = 8
+PET_RESET_ATTRIBUTE_FLAG_MASK = 256
+PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
+```
+
+当宠物有可分配点或可重置配点时，应写入兼容 flag `264`。
+
+`1587 SET_PET_ATTRIBUTE_FLAG` 收到 `flag_name == 8` 时，也要同时维护 `8` 和 `256` 两个标记位，避免后续列表过滤或详情面板状态不一致。
 
 ## 宠物技能协议
 
@@ -91,6 +262,9 @@
 - 转生后：
   - `level = 1`
   - `experience = 0`
+  - `attr_point_remain = 0`
+  - `attr_point_applied = 0`
+  - 五项配点分布字段全部清零
   - `reincarnation_degree += 1`
   - `additional_growth += 25`
   - `grow_value += 25`
@@ -205,6 +379,14 @@ python -m py_compile server.py
 
 - `python -m py_compile server.py`
 - 用临时 SQLite 冒烟，不要污染真实 `data.sqlite3`。
+- 对宠物配点，至少检查：
+  - `total_pet_attr_points_for_level(1) == 0`
+  - `total_pet_attr_points_for_level(99) == 98`
+  - `1603` 物理型宠物全加力量。
+  - `1603` 魔法型宠物全加智力。
+  - `1606` 手动混合加点后，五项分布字段正确。
+  - 使用配点重置丸后，宠物五维恢复到加点前，剩余点恢复为当前等级总点数。
+  - 客户端宠物列表/详情中可重置配点的宠物 flag 为 `264`。
 - 对经验树，至少检查：
   - `2000` 返回 `treeExp`
   - `1036` 能扣减 `house_states.tree_exp`
