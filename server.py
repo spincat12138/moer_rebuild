@@ -126,6 +126,7 @@ PET_STATUS_IDLE = 1
 PET_STATUS_WAIT = 2
 PET_STATUS_BATTLE = 3
 PET_STATUS_ASSIST = 4
+PET_STOREHOUSE_LIST_LOCATION = 10000
 PET_BAG_STATUSES = (
     PET_STATUS_IDLE,
     PET_STATUS_WAIT,
@@ -138,6 +139,7 @@ PET_REINCARNATION_MAX_REQUIRED_LEVEL = 95
 PET_REINCARNATION_MAX_DEGREE = 10
 PET_REINCARNATION_GROWTH_BONUS = 25
 PET_REINCARNATION_SKILL_LEVEL = 1
+PET_TALENT_SKILL_MAX_LEVEL = 10
 PET_INITIAL_ATTR_POINTS = 0
 PET_ATTR_POINTS_PER_LEVEL = 1
 PET_RESET_ATTRIBUTE_FLAG_INDEX = 8
@@ -2241,10 +2243,13 @@ class HeroLoginServer:
     def handle_storage_pet_list(self, packet: Packet) -> bytes:
         start_index = read_uint(packet.body, 0, 0)
         page_size = read_uint(packet.body, 4, 20) or 20
-        depot_pets = [
-            pet for pet in self.get_pets(packet.user_id).values()
-            if pet.status == PET_STATUS_DEPOT
-        ]
+        depot_pets = sorted(
+            (
+                pet for pet in self.get_pets(packet.user_id).values()
+                if pet.status == PET_STATUS_DEPOT
+            ),
+            key=lambda pet: pet.pet_id,
+        )
         selected = depot_pets[start_index : start_index + page_size]
         body = struct.pack(">III", len(depot_pets), start_index, len(selected))
         for pet in selected:
@@ -3410,6 +3415,40 @@ def get_pet_style_ids() -> Dict[int, int]:
     return _PET_STYLE_IDS
 
 
+def get_pet_talent_skill_ids() -> Dict[int, Tuple[int, ...]]:
+    global _PET_TALENT_SKILL_IDS
+    if _PET_TALENT_SKILL_IDS is not None:
+        return _PET_TALENT_SKILL_IDS
+
+    talent_skill_ids: Dict[int, Tuple[int, ...]] = {}
+    if os.path.exists(PET_XML_PATH):
+        try:
+            root = ET.parse(PET_XML_PATH).getroot()
+            for pet_node in root.findall(".//Type"):
+                type_id = parse_int_attr(pet_node, ("ID",), 0)
+                talent_node = pet_node.find("TalentSkill")
+                if type_id and talent_node is not None:
+                    skill_ids = parse_int_list_attr(talent_node.get("ID", "") or "")
+                    if skill_ids:
+                        talent_skill_ids[type_id] = skill_ids
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load pet talent skills %s: %s", PET_XML_PATH, exc)
+
+    _PET_TALENT_SKILL_IDS = talent_skill_ids
+    return _PET_TALENT_SKILL_IDS
+
+
+def is_pet_talent_skill(pet: PetInfo, skill_id: int) -> bool:
+    return skill_id in get_pet_talent_skill_ids().get(pet.type_id, ())
+
+
+def pet_talent_skill_level_for_level(level: int) -> int:
+    pet_level = max(1, min(PET_MAX_LEVEL, int(level)))
+    if pet_level <= 10:
+        return 1
+    return min(PET_TALENT_SKILL_MAX_LEVEL, pet_level // 10 + 1)
+
+
 def is_magic_pet_for_auto_attr(pet: PetInfo) -> bool:
     style_id = get_pet_style_ids().get(pet.type_id)
     if style_id is not None:
@@ -4006,6 +4045,7 @@ _MALL_ITEM_INFOS: Optional[Dict[int, MallCommodityInfo]] = None
 _EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
 _TITLE_STATS: Optional[Dict[int, TitleStats]] = None
 _PET_STYLE_IDS: Optional[Dict[int, int]] = None
+_PET_TALENT_SKILL_IDS: Optional[Dict[int, Tuple[int, ...]]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
@@ -4414,10 +4454,13 @@ def pack_pet_info(pet: PetInfo) -> bytes:
     )
     body += struct.pack(">I", len(pet.skills))
     for skill in pet.skills:
+        skill_level = skill.level
+        if is_pet_talent_skill(pet, skill.skill_id):
+            skill_level = pet_talent_skill_level_for_level(pet.level)
         body += struct.pack(
             ">IBI",
             protocol_uint(skill.skill_id),
-            protocol_ubyte(skill.level, 1),
+            protocol_ubyte(skill_level, 1),
             protocol_uint(skill.experience),
         )
     body += struct.pack(
@@ -4438,7 +4481,11 @@ def pack_pet_storehouse_info(pet: PetInfo) -> bytes:
             protocol_ubyte(pet.race),
         )
         + fixed_bytes(pet.nick, 16)
-        + struct.pack(">II", protocol_uint(pet.level), protocol_uint(pet.status))
+        + struct.pack(
+            ">II",
+            protocol_uint(pet.level),
+            protocol_uint(PET_STOREHOUSE_LIST_LOCATION),
+        )
     )
 
 

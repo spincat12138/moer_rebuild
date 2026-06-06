@@ -20,7 +20,9 @@
 - 数据库访问：`ServerDatabase`
 - 协议命令号：`decompiled\ClientCoreDLL_pcode\scripts\com\mole2\core\net\CommandID.pcode`
 - 宠物信息结构：`decompiled\ClientCoreDLL\scripts\com\mole2\core\info\PetInfo.as`
+- 宠物仓库简表结构：`decompiled\ClientCoreDLL\scripts\com\mole2\core\info\PetStorehouseInfo.as`
 - 宠物管理器：`decompiled\ClientCoreDLL\scripts\com\mole2\core\manager\PetsManager.as`
+- 宠物仓库模块：`module\com\mole2\module\app\PetStorehouseShowModule.swf`
 - 房屋管理器：`decompiled\verify_core_mallconfig_current\scripts\com\mole2\core\manager\HouseManager.as`
 - 经验树模块源码导出目录：
   - `decompiled\ExpTreeModule_as3`
@@ -50,7 +52,7 @@
 
 用户要求默认宠物不要在服务端初始化函数里创建，而是直接在数据库中初始化。
 
-- 每个精灵应有两个天赋技能。
+- 每个精灵的初始天赋技能应优先使用 `PetXMLConfig` 中对应 `Type` 节点下的 `TalentSkill` 子节点作为候选来源，不要手写推测技能列表。
 
 后续改技能时优先查资源、配置和反编译模块，不要只按面板显示补硬编码。
 
@@ -73,6 +75,7 @@ decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeat
 - `Earth/Water/Fire/Wind`：地、水、火、风属性相性。
 - `PhysiFactor/StrenFactor/EndurFactor/QuickFactor/IntelFactor`：体力、力量、耐力、速度、智力种族基数。
 - `SkillsBar`：技能格相关配置。
+- `TalentSkill` 子节点：天赋技能候选 ID 列表，读取其 `ID` 属性中的空格分隔整数。例如 `<TalentSkill ID="5102 5106 8701 8801" ...>` 表示该宠物的天赋技能候选 ID 为 `5102`、`5106`、`8701`、`8801`。客户端 `PetXMLConfig.getPetTalentSkillList()` 会读取该子节点。
 - `CaptureAdd/CaptureArea`：捕捉地图和面板显示捕捉地点。
 - `Desc`：宠物描述。
 - `ResID`：存在时用于覆盖资源 ID；客户端 `getPetResID()` 会优先返回 `ResID`。
@@ -97,7 +100,7 @@ raw % 10 in [8, 9] -> small + 1
 - `1553 CMD_PET_GETINFO`：单只宠物详情，返回完整 `PetInfo`。
 - `1554 CMD_PET_GETLIST`：宠物列表，先 `count:uint`，后接多条完整 `PetInfo`。
 - `1558 CMD_PET_FOLLOW`：设置精灵是否跟随。请求体 `petID:uint`，`0` 表示隐藏；响应体 `userID:uint + petID:uint + petTypeID:uint + petRace:ubyte + petNick:UTFBytes(16) + petLevel:uint`。跟随状态以 `role_profiles.follow_pet_id` 为准，并广播给同地图玩家。
-- `1559 CMD_STORAGE_PET_LIST`：仓库宠物列表。
+- `1559 CMD_STORAGE_PET_LIST`：仓库宠物列表。返回体为 `petTotalCount:uint + startIndex:uint + petCount:uint`，后接 `petCount` 条 `PetStorehouseInfo`。
 - `1564 CMD_GET_HOUSE_PET_COUNT`：仓库宠物数量。
 - `1565 CMD_PET_RESET_ATTR_POINT`：宠物配点重置，返回完整 `PetInfo`。
 - `1586 CMD_PERSON_PET_RESET_ATTRIBUTE`：角色/宠物配点重置对话入口，`target_id = 0` 表示角色，非 0 表示宠物。
@@ -105,6 +108,59 @@ raw % 10 in [8, 9] -> small + 1
 - `1611 CMD_PET_LIST_CHANGE_FLAG`：宠物列表里的位置/状态同步，响应体同 `1551`。优先按 5 个 `petID:uint` 槽位解析：槽 0 主战 `STATUS_BATTLE = 3`，槽 1/2 待命 `STATUS_WAIT = 2`，槽 3/4 辅助 `STATUS_ASSIST = 4`，`0` 表示空位；也兼容 `petID:uint + status:uint`、`count:uint + petID/status...` 等批量状态对。只有请求体单独一个 `petID` 时，才按当前状态推断：主战改待命，非主战改主战。
 
 `1554` 不能放入通用零数量返回集合，否则宠物背包能打开但没有宠物。
+
+### `1559 CMD_STORAGE_PET_LIST`
+
+用途：宠物仓库/精灵小屋列表。
+
+请求体：
+
+```text
+startIndex:uint
+count:uint
+```
+
+响应体：
+
+```text
+petTotalCount:uint
+startIndex:uint
+petCount:uint
+PetStorehouseInfo * petCount
+```
+
+`PetStorehouseInfo` 字段顺序：
+
+```text
+petID:uint
+petType:uint
+petRace:ubyte
+petName:UTFBytes(16)
+petLevel:uint
+petLocation:uint
+```
+
+`petLocation` 是客户端仓库位置编码，不是宠物状态：
+
+- `10000`：未摆放到格子，显示在默认列表区。
+- `10001..10016`：第 1 页/分类的 16 个格子。
+- `10017..10032`：第 2 页/分类的 16 个格子。
+- `10033..10048`：第 3 页/分类的 16 个格子。
+- `10049..10064`：第 4 页/分类的 16 个格子。
+- `10065..10080`：第 5 页/分类的 16 个格子。
+
+服务端当前仍以 `pets.status == PET_STATUS_DEPOT` 作为宠物是否在仓库的事实来源；`1559` 只把仓库宠物打包为简表。若尚未持久化格子位置，应返回 `PET_STOREHOUSE_LIST_LOCATION = 10000`。不要把 `PET_STATUS_DEPOT = 0` 填进 `petLocation`，否则日志会出现 `storage pet list ... total=1 count=1`，但客户端不会把宠物归入任何显示数组，仓库界面看起来为空。
+
+仓库模块拖动摆放会发送 `1560 STORAGE_PET_LOCATION`：
+
+```text
+petID:uint
+petLocation:uint
+0:uint
+0:uint
+```
+
+如后续要支持格子位置持久化，应新增单一事实来源保存该 `petLocation`，并让 `1559` 返回保存值；不要复用 `status` 字段表达位置。
 
 ## 宠物努力值与配点
 
@@ -249,6 +305,8 @@ PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
 - `1607 CMD_SKILL_UNLOCK_PET`
 
 技能数据统一写入 `pet_skills`，通过 `pack_pet_info()` 随 `PetInfo` 返回给客户端显示。不要在多个 handler 中维护独立技能列表。
+
+客户端使用 `SkillsManager.checkGiftSkill()` 区分天赋技能和后天技能：`SkillInfo.currentExp != 0` 会被视为天赋技能，`currentExp == 0` 会被视为后天技能。因此初始化宠物天赋技能时，写入 `pet_skills.experience` 必须为非零值；否则即使命中 `TalentSkill` ID，也会显示到后天技能区域。当前手动初始化宠物按 `TalentSkill` 候选列表前两个作为初始天赋技能。
 
 ## 宠物转生协议
 
