@@ -1,0 +1,251 @@
+# 战斗系统修改规则
+
+## 适用范围
+
+处理以下任务时先阅读本文档：
+
+- 进入战斗、地图怪物、战斗区/非战斗区。
+- `1304/1305/1306/1307/1308/1310/1311/1313/1317/1318/1319/1338/1339/1350/1351` 协议。
+- 战斗站位、目标选择、自动战斗、逃跑、防御、恢复类技能、追击、多怪战斗。
+- `res/config/mapArea.xml`、`res/config/monsters.xml`、`BattleActionListConfig`、`SkillXMLConfig`。
+
+本文记录本轮战斗系统补全后的事实来源、协议约定和验证方式。修改战斗前仍应先查客户端反编译代码，不要凭现象猜包体字段。
+
+## 关键入口
+
+- 服务端协议处理：`server.py`
+- 客户端战斗管理：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as`
+- 客户端动作播放：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/actionPlayBack/BattleActionManager.as`
+- 动作阶段处理：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/actionPlayBack/ActionPlayBackProcessor.as`
+- 战斗命令发送：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/battle/BattleProgressManager.pcode`
+- 协议号：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/net/CommandID.pcode`
+- 战斗动作配置：`decompiled/ClientCoreDLL_binary/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin`
+- 人物/宠物技能配置：`decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
+- 地图怪物配置：`res/config/monsters.xml`
+- 战斗区/非战斗区配置：`res/config/mapArea.xml`
+
+## 协议事实
+
+### `1308 BATTLE_ROUND_ACTION`
+
+客户端发送位置：
+
+```text
+BattleProgressManager.sendAction(atkPetID, aptIsOpponent, aptPos, actionType, actionLevel)
+```
+
+服务端读取顺序：
+
+```text
+atkPetID:uint
+aptIsOpponent:uint
+aptPos:uint
+actionType:int/uint
+actionLevel:uint
+```
+
+要点：
+
+- `atkPetID == 0` 表示人物出手，非 0 表示宠物出手。
+- `aptIsOpponent == 1` 表示目标在敌方；`0` 表示己方。
+- `aptPos` 是目标站位 `posIdx`，不是 petID。
+- 没有目标时客户端可能传 `aptPos = -1`，服务端读到 uint 时是 `0xFFFFFFFF`，需要转回 `-1`。
+- 自动战斗发送 `actionType = 1000000`，没有目标时应默认选择第一个存活敌方目标。
+
+不要再忽略 `aptIsOpponent/aptPos`，否则会出现“无论点谁都攻击默认敌人”。
+
+### `1310 BATTLE_ROUND_ACTION_RETURN`
+
+`BattleActionInfo` 顶层结构包含：
+
+```text
+seq:uint
+userID:uint
+petID:uint
+state1:uint
+state2:uint
+talkId:int
+hp_change:int
+mp_change:int
+jisheng_userID:uint
+jisheng_petID:uint
+jisheng_hp_change:short
+loop_count:ushort
+BattleActionLoopInfo * loop_count
+```
+
+单次普通动作通常是一个 `BattleActionInfo` 带一个 loop。追击这类多段技能必须打包成一个 `BattleActionInfo` 带多个 loop，不能拆成多条独立 action。
+
+### `1311 BATTLE_ROUND_SYNC_INFO_RETURN`
+
+客户端用 `_dataBackCount` 等待两个条件：
+
+- `1311` 同步包到达。
+- `BattleActionManager.EVENT_ROUND_PLAY_DONE` 动作播放完成。
+
+非结算回合不要把 `1311` 和 `1310` 在同一个响应中立即连续发回，否则客户端可能过早进入下一轮读秒。当前服务端对普通回合延迟发送 `1311`，延迟常量为：
+
+```text
+DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS
+```
+
+结算回合可在 `1310` 后立即发 `1318/1319`，客户端 `_battleIsOver` 分支会在动作播放完成后退出战斗。
+
+## 战斗状态
+
+当前 `BattleState` 至少需要维护：
+
+- `monsters: List[BattleMonsterState]`：当前战斗内所有怪物。
+- `monster_hp`：兼容旧逻辑的总血量或汇总血量。
+- `round_actions`：当前回合人物/宠物已提交动作。
+- `acted_pet_ids`：本轮已提交动作的出手者。
+- `defending_pet_ids`：本轮按速度轮到后进入防御的己方 petID，人物使用 `0`。
+- `role_action_skill_ids`：胜利后需要加技能经验的人物技能。
+- `awaiting_round_sync`：本回合是否需要延迟发送 `1311`。
+
+`BattleMonsterState` 使用唯一 `pet_id` 表示战斗内怪物实例，`type_id` 表示怪物资源类型。多只同类怪物不能复用同一个 `pet_id`，否则客户端 avatar ID 会冲突。
+
+## 站位约定
+
+己方站位：
+
+- 主战宠：前排中间，`posIdx = 0`
+- 辅助宠左：前排左，`posIdx = 2`
+- 辅助宠右：前排右，`posIdx = 1`
+- 人物：后排中间，`posIdx = 5`
+
+敌方怪物：
+
+- 使用 `posIdx = 0..4`。
+- 目标选择按 `aptPos` 匹配怪物 `posIdx`。
+- 如果目标无效、死亡或没有目标，默认选第一个存活怪物。
+
+## 地图怪物
+
+地图怪物来源：
+
+```text
+res/config/monsters.xml
+```
+
+规则：
+
+- `map` 节点的 `count` 是该地图怪物数量上限。
+- `monster/boss` 节点自己的 `count` 优先于 map `count`。
+- 服务端生成战斗怪物时最多生成 5 只，和常见敌方站位数保持一致。
+- XML 注释里的 map 不参与解析。
+- 同一个 `groupID` 可能出现在多张地图；触发战斗时应优先用当前角色 `map_id + group_id + refresh_id` 找具体 spawn，找不到再用 groupID fallback。
+
+`1350 MAP_GET_MONSTERS` 只应返回战斗区实际可见怪物；非战斗区返回 0。
+
+## 动作规则
+
+### 普通攻击和目标选择
+
+攻击动作必须使用 `aptIsOpponent/aptPos` 选择目标：
+
+- 敌方目标：按怪物 `posIdx` 找存活怪物。
+- 己方目标：按己方 `posIdx` 找人物、主战宠或辅助宠。
+- 自动战斗没有目标时默认敌方第一个存活目标。
+
+### 自动战斗
+
+客户端自动战斗发送：
+
+```text
+actionType = 1000000
+aptIsOpponent = 0
+aptPos = -1
+```
+
+服务端应翻译为：
+
+- 人物：普通攻击 `10`
+- 宠物：普通攻击 `5010`
+
+并强制按敌方默认目标处理，否则会误判成己方目标，导致动画不播放或卡住。
+
+### 防御
+
+防御动作类型来自 `BattleActionListConfig`：
+
+- 人物防御 `701`
+- 宠物防御 `5701`
+
+客户端配置中 `701/5701` 是近身动作，直接放进 `1310` 会导致角色走位或翻转。当前规则：
+
+- 选择防御时不把本方防御动作放进 `1310` 播放列表。
+- 按速度轮到防御动作时，只在服务端把出手者加入 `defending_pet_ids`。
+- 怪物攻击命中防御目标时，在怪物攻击 loop 的目标状态里带 `state2 = BATTLE_STATE2_DEFENSE`。
+- 防御动画只在受击响应阶段播放，不在选择防御时主动播放。
+
+### 恢复类技能
+
+`Type=4` 走回血逻辑，目标应按 `aptIsOpponent/aptPos` 选择己方目标，不应默认攻击敌方。
+
+### 逃跑
+
+逃跑是普通回合动作，不能点击后立即结束：
+
+- 人物选择逃跑后，主战宠仍需要选择动作。
+- 进入速度队列后，轮到逃跑者出手才设置 `escaped=True`。
+- 逃跑成功发 `1319`，结果为 `LOSE` 且 `flag=1`；不要发胜利奖励 `1318`。
+
+### 追击
+
+人物追击：`102`。
+
+宠物追击：`5102`。
+
+技能 XML 描述的多段规则：
+
+- 1-2 级：2 下，每下约 0.7 倍伤害。
+- 3-4 级：3 下，每下约 0.5 倍伤害。
+- 5-6 级：4 下，每下约 0.4 倍伤害。
+- 7-8 级：5 下，每下约 0.34 倍伤害。
+- 9-10 级：6 下，每下约 0.3 倍伤害。
+
+追击打包要求：
+
+- 一个 `BattleActionInfo`。
+- `loop_count` 等于攻击次数。
+- 后面跟多个 `BattleActionLoopInfo`。
+
+不要把追击拆成多条 `BattleActionInfo`，否则客户端会当成多次独立行动。
+
+## 胜负结算
+
+胜利判断应以所有怪物实例 `hp <= 0` 为准，不要只看单个 `monster_hp`。
+
+注意血量显示和服务端内部血量必须同源。当前怪物显示血量和服务端结算血量都使用：
+
+```text
+DEFAULT_BATTLE_MONSTER_HP
+```
+
+如果客户端显示 0 血但服务端不结算，优先检查 `pack_monster_battle_avatar` 的 `hp/hp_max` 是否与 `BattleState` 内部 HP 一致。
+
+## 已验证过的冒烟点
+
+修改 `server.py` 后至少运行：
+
+```text
+python -m py_compile server.py
+```
+
+本轮已做过的协议级冒烟包括：
+
+- 普通非结算回合返回 `[1308, 1313, 1310]`，不再立即携带 `1311`。
+- `1311` 由服务端延迟写回。
+- 怪物显示血量为 `120/120`，与服务端内部 HP 一致。
+- AUTO 自动战斗命中敌方默认目标。
+- 追击 7 级打包为 1 个 action、5 个 loop。
+- `11201/group3306` 可生成 2 只怪物。
+- 指定 `aptPos` 可以命中对应怪物实例。
+- 怪物 HP 归零后不再追加怪物攻击，并进入胜利结算。
+
+## 已知边界
+
+- 当前服务端没有完整持久化战斗内人物/宠物 HP，怪物攻击主要用于动作播放和回合同步。
+- `1311` 延迟是服务端侧近似动作播放完成的方案；若后续补客户端回放完成回执，应改成由客户端回执触发同步。
+- 多怪物实例使用派生 petID 保证 avatar ID 唯一；后续如果找到官方怪物实例 ID 规则，应优先按官方规则替换。

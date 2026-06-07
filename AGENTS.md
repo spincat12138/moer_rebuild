@@ -9,6 +9,7 @@
 - 商城、`MallModule`、商城入口图标、`3202/3203` 协议或商城 SWF：`docs/agent/mall.md`
 - 宠物系统、宠物技能、宠物转生、精灵经验树或 `1036/1551/1553/1554/1601/2000/4003` 协议：`docs/agent/pet-system.md`
 - 人物技能系统、技能经验树、`1600/1602/1604/1609` 协议、`npcSkills.xml` 或 `SkillXMLConfig.getSkillPhaseLvList`：`docs/agent/role-skill-system.md`
+- 战斗系统、地图怪物、战斗站位、目标选择、自动战斗、逃跑、防御、追击、多怪或 `1304/1305/1308/1310/1311/1318/1319/1350/1351` 协议：`docs/agent/battle-system.md`
 
 新增复杂功能规则时，优先放在 `docs/agent/` 或模块目录下的专项 `AGENTS.md`，根文件只保留入口和跨任务约束。
 
