@@ -212,6 +212,10 @@ DEFAULT_BATTLE_MONSTER_HP = 120
 DEFAULT_BATTLE_MONSTER_ATTACK_DAMAGE = 18
 DEFAULT_BATTLE_MONSTER_SPEED = 55
 DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS = 4.5
+MAX_BATTLE_ROUND_SYNC_DELAY_SECONDS = 15.0
+BATTLE_ROUND_SYNC_BASE_DELAY_SECONDS = 1.8
+BATTLE_ROUND_SYNC_ACTION_DELAY_SECONDS = 1.35
+BATTLE_ROUND_SYNC_LOOP_DELAY_SECONDS = 0.75
 BATTLE_AUTO_ACTION_ID = 1000000
 BATTLE_ROLE_CHASE_SKILL_ID = 102
 BATTLE_PET_CHASE_SKILL_ID = 5102
@@ -478,6 +482,7 @@ class BattleState:
     role_action_skill_ids: Set[int] = field(default_factory=set)
     defending_pet_ids: Set[int] = field(default_factory=set)
     awaiting_round_sync: bool = False
+    pending_round_sync_delay_seconds: float = DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS
 
 
 @dataclass
@@ -1624,8 +1629,14 @@ class HeroLoginServer:
             return
         battle_state.awaiting_round_sync = False
         timestamp = battle_state.timestamp
+        delay_seconds = battle_state.pending_round_sync_delay_seconds
         asyncio.create_task(
-            self.send_delayed_battle_round_sync(packet.user_id, writer, timestamp)
+            self.send_delayed_battle_round_sync(
+                packet.user_id,
+                writer,
+                timestamp,
+                delay_seconds,
+            )
         )
 
     async def send_delayed_battle_round_sync(
@@ -1633,8 +1644,9 @@ class HeroLoginServer:
         user_id: int,
         writer: asyncio.StreamWriter,
         timestamp: int,
+        delay_seconds: float,
     ) -> None:
-        await asyncio.sleep(DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS)
+        await asyncio.sleep(delay_seconds)
         battle_state = self.battle_states.get(user_id)
         if (
             battle_state is None
@@ -2191,7 +2203,26 @@ class HeroLoginServer:
 
         self.reset_battle_round(battle_state)
         battle_state.awaiting_round_sync = True
+        battle_state.pending_round_sync_delay_seconds = self.estimate_battle_round_sync_delay(
+            round_results
+        )
         return response
+
+    def estimate_battle_round_sync_delay(
+        self,
+        round_results: List[BattleActionResult],
+    ) -> float:
+        action_count = len([result for result in round_results if result.loops])
+        loop_count = sum(len(result.loops) for result in round_results)
+        delay = (
+            BATTLE_ROUND_SYNC_BASE_DELAY_SECONDS
+            + action_count * BATTLE_ROUND_SYNC_ACTION_DELAY_SECONDS
+            + loop_count * BATTLE_ROUND_SYNC_LOOP_DELAY_SECONDS
+        )
+        return max(
+            DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS,
+            min(delay, MAX_BATTLE_ROUND_SYNC_DELAY_SECONDS),
+        )
 
     def record_battle_round_action(
         self,

@@ -31,5 +31,6 @@ tools/
 # SWF backups and temporary patched variants
 module/com/mole2/module/app/backup/
 module/com/mole2/module/app/**/backup/
+module/com/mole2/module/**/backup/
 
 # Known intermediate client patch outputs

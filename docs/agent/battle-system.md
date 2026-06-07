@@ -249,3 +249,134 @@ python -m py_compile server.py
 - 当前服务端没有完整持久化战斗内人物/宠物 HP，怪物攻击主要用于动作播放和回合同步。
 - `1311` 延迟是服务端侧近似动作播放完成的方案；若后续补客户端回放完成回执，应改成由客户端回执触发同步。
 - 多怪物实例使用派生 petID 保证 avatar ID 唯一；后续如果找到官方怪物实例 ID 规则，应优先按官方规则替换。
+
+## 战斗回合等待与 SWF 更新
+
+### 背景
+
+客户端 `BattleManager` 进入下一轮操作需要两个条件：
+
+- 收到服务端 `1311 BATTLE_ROUND_SYNC_INFO_RETURN`。
+- 收到客户端本地 `BattleActionManager.EVENT_ROUND_PLAY_DONE`。
+
+`EVENT_ROUND_PLAY_DONE` 是 Flash 客户端内部事件，默认不会上报服务端。因此服务端无法精确知道动画是否真正播放完，只能通过延迟发送 `1311` 配合客户端 UI 门闩来控制下一轮选择时机。
+
+### 服务端等待逻辑
+
+位置：`server.py`
+
+相关常量：
+
+```python
+DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS = 4.5
+MAX_BATTLE_ROUND_SYNC_DELAY_SECONDS = 15.0
+BATTLE_ROUND_SYNC_BASE_DELAY_SECONDS = 1.8
+BATTLE_ROUND_SYNC_ACTION_DELAY_SECONDS = 1.35
+BATTLE_ROUND_SYNC_LOOP_DELAY_SECONDS = 0.75
+```
+
+普通非结算回合流程：
+
+1. 服务端收到本回合全部己方行动。
+2. 解析并生成 `1310 BATTLE_ROUND_ACTION_RETURN`。
+3. 根据本回合 `BattleActionResult` 数量和 loop 数估算 `1311` 延迟。
+4. 异步延迟发送 `1311 BATTLE_ROUND_SYNC_INFO_RETURN`。
+
+估算函数：
+
+```python
+estimate_battle_round_sync_delay(round_results)
+```
+
+当前规则：
+
+```text
+delay = 1.8 + action_count * 1.35 + loop_count * 0.75
+delay = max(4.5, min(delay, 15.0))
+```
+
+### 客户端等待逻辑
+
+源码备份：
+
+```text
+src/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as
+```
+
+反编译工作源码：
+
+```text
+decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as
+```
+
+运行 SWF：
+
+```text
+module/com/mole2/module/battle/battle.swf
+module/com/mole2/module/app/battle/battle.swf
+```
+
+相关常量：
+
+```actionscript
+private static const ROUND_PLAY_DONE_DELAY_MS:uint = 800;
+private static const BEGIN_USER_OPERATION_DELAY_MS:uint = 1000;
+```
+
+客户端现在有两层门闩：
+
+1. `onRoundPlayDone` 不再直接让 `_dataBackCount` 加一，而是先等待 `800ms`，再复查 `BattleActionManager.isPlaying`。
+2. `roundPlayDone` 在非结算回合不直接调用 `BattleUIManager.beginUserOperation()`，而是再等待 `1000ms`，并再次复查 `BattleActionManager.isPlaying`。
+
+这样即使客户端播放完成事件略早于视觉收招、走回或残留特效，也不会立刻开放下一轮技能选择。
+
+### 更新 SWF 流程
+
+1. 修改反编译工作源码：
+
+```text
+decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as
+```
+
+2. 同步备份到 `src/`：
+
+```powershell
+Copy-Item -LiteralPath 'decompiled\battle_module_as3\scripts\com\mole2\module\battle\manager\BattleManager.as' `
+  -Destination 'src\battle_module_as3\scripts\com\mole2\module\battle\manager\BattleManager.as' -Force
+```
+
+3. 使用 FFDEC 导入两个 SWF：
+
+```powershell
+tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
+  module\com\mole2\module\battle\battle.swf `
+  module\com\mole2\module\battle\battle.codex-test.swf `
+  decompiled\battle_module_as3\scripts
+
+tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
+  module\com\mole2\module\app\battle\battle.swf `
+  module\com\mole2\module\app\battle\battle.codex-test.swf `
+  decompiled\battle_module_as3\scripts
+```
+
+4. 反编译测试 SWF 并确认常量存在：
+
+```powershell
+tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\battle-test-export `
+  module\com\mole2\module\battle\battle.codex-test.swf
+
+tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\app-battle-test-export `
+  module\com\mole2\module\app\battle\battle.codex-test.swf
+
+rg -n "ROUND_PLAY_DONE_DELAY_MS|BEGIN_USER_OPERATION_DELAY_MS" tmp
+```
+
+5. 覆盖正式 SWF 前，在各自目录创建 `backup/` 并保存原文件。
+
+6. 覆盖正式 SWF 后清理 `*.codex-test.swf` 和 `tmp/`。
+
+### 已知限制
+
+- 服务端仍不能直接接收客户端动作播放完成事件。
+- 最精确方案是新增客户端 ACK 协议：客户端在 `EVENT_ROUND_PLAY_DONE` 且视觉表现确认结束后上报服务端，服务端收到 ACK 再发 `1311`。
+- 当前方案是兼容性更好的本地门闩方案，避免新增协议和客户端网络层改动。
