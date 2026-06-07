@@ -207,11 +207,11 @@ aptPos = -1
 
 追击打包要求：
 
-- 一个 `BattleActionInfo`。
-- `loop_count` 等于攻击次数。
-- 后面跟多个 `BattleActionLoopInfo`。
+- 追击必须保持为同一个播放序号 `seq`。
+- 每一击可以打包成同一 `seq` 下的一条 `BattleActionInfo`，每条带一个 `BattleActionLoopInfo`。
+- 这样客户端会把它识别为同一次多目标近战，并在随机目标变化时重新走到目标前方。
 
-不要把追击拆成多条 `BattleActionInfo`，否则客户端会当成多次独立行动。
+不要把追击拆成不同 `seq` 的多条独立行动，否则客户端会当成多次独立出手。
 
 ## 胜负结算
 

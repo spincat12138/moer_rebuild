@@ -24,6 +24,10 @@ CMD_ENTER_MAP = 1004
 CMD_GET_MORE_USERINFO = 1006
 CMD_WALK = 1009
 CMD_SET_ROLE_FLAG = 1012
+CMD_INIT_USER_INFO = 1015
+CMD_CHECK_STRING = 1018
+CMD_CAREER_RESELECTED = 1019
+CMD_CHANGE_NICK_NAME = 1023
 CMD_AUTO_ALLOCATE_ATTRPOINTS = 1024
 CMD_ALLOCATE_ATTRPOINTS = 1027
 CMD_USER_LEVELUP = 1028
@@ -108,6 +112,9 @@ MAX_PACKET_LEN = 8 * 1024 * 1024
 TASK_BUFFER_LEN = 128
 INITIAL_TASK_ID = 1
 INITIAL_TASK_END_NODE_ID = 1
+CREATE_ROLE_MAP_ID = 11101
+CREATE_ROLE_POS_X = 351
+CREATE_ROLE_POS_Y = 335
 INITIAL_MAP_ID = 11102
 INITIAL_POS_X = 400
 INITIAL_POS_Y = 200
@@ -118,10 +125,32 @@ TASK_STATE_DISABLE_FINISH = 2
 ROLE_FLAG_CREATE = 1 << 1
 ROLE_FLAG_NORMAL = 1 << 3
 ROLE_FLAG_DRESS_MODE = 1 << 15
-DEFAULT_ROLE_FLAG = ROLE_FLAG_CREATE | ROLE_FLAG_NORMAL
+DEFAULT_ROLE_FLAG = ROLE_FLAG_NORMAL
 DEFAULT_PROFESSION = 1
-DEFAULT_HONOR_ID = 2
-DEFAULT_HONOR_IDS = (1, 2, 3, 1038)
+UNSELECTED_PROFESSION = 0
+CREATE_STONE_ATTRIBUTE_VALUE = 10
+CREATE_STONE_ATTRIBUTES = {
+    120001: "wind",
+    120002: "earth",
+    120003: "water",
+    120004: "fire",
+}
+DEFAULT_HONOR_ID = 0
+LEGACY_DEFAULT_HONOR_IDS = (1, 2, 3)
+PROFESSION_INITIAL_HONOR_IDS = {
+    1: 1,
+    2: 7,
+    3: 13,
+    4: 19,
+    5: 25,
+}
+LEGACY_PROFESSION_INITIAL_HONOR_IDS = {
+    1: 2,
+    2: 8,
+    3: 14,
+    4: 20,
+    5: 26,
+}
 INITIAL_ATTR_POINTS = 30
 ATTR_POINTS_PER_LEVEL = 4
 AUTO_ATTR_POINT_WEIGHTS = (1, 1, 1, 1, 1)
@@ -462,6 +491,7 @@ class BattleActionLoopResult:
 @dataclass(frozen=True)
 class BattleActionResult:
     loops: Tuple[BattleActionLoopResult, ...]
+    split_loops_as_same_sequence: bool = False
 
 
 @dataclass
@@ -1466,6 +1496,19 @@ class ServerDatabase:
         )
         self.conn.commit()
 
+    def delete_user_titles(self, user_id: int, honor_ids: Tuple[int, ...]) -> None:
+        if not honor_ids:
+            return
+        placeholders = ",".join("?" for _ in honor_ids)
+        self.conn.execute(
+            f"""
+            DELETE FROM user_titles
+            WHERE user_id = ? AND honor_id IN ({placeholders})
+            """,
+            (user_id,) + honor_ids,
+        )
+        self.conn.commit()
+
     def load_current_title(self, user_id: int) -> int:
         row = self.conn.execute(
             """
@@ -1539,12 +1582,10 @@ class HeroLoginServer:
         port: int,
         game_ip: str,
         game_port: int,
-        existing_role: bool = False,
         db_path: str = "moer_server.sqlite3",
     ):
         self.host = host
         self.port = port
-        self.existing_role = existing_role
         self.db = ServerDatabase(db_path)
         self.servers = [
             GameServer(online_id=1, ip=game_ip, port=game_port, user_count=1),
@@ -1860,6 +1901,14 @@ class HeroLoginServer:
             return self.handle_walk(packet)
         if packet.cmd == CMD_SET_ROLE_FLAG:
             return self.handle_set_role_flag(packet)
+        if packet.cmd == CMD_INIT_USER_INFO:
+            return self.handle_init_user_info(packet)
+        if packet.cmd == CMD_CHECK_STRING:
+            return self.handle_check_string(packet)
+        if packet.cmd == CMD_CAREER_RESELECTED:
+            return self.handle_career_reselected(packet)
+        if packet.cmd == CMD_CHANGE_NICK_NAME:
+            return self.handle_change_nick_name(packet)
         if packet.cmd == CMD_AUTO_ALLOCATE_ATTRPOINTS:
             return self.handle_auto_allocate_attrpoints(packet)
         if packet.cmd == CMD_ALLOCATE_ATTRPOINTS:
@@ -2000,8 +2049,9 @@ class HeroLoginServer:
         # LoginMSInfo:
         # uint32 flag: 0 success
         # 16 bytes session
-        # uint32 roleCreate: 0 opens create-role/new-player flow, 1 enters directly.
-        role_create = 1 if self.existing_role or self.created_users.get(user_id) else 0
+        # uint32 roleCreate: 1 lets the client enter the game server. The
+        # in-map 11101 flow uses PersonInfo.isInitInfo for the actual create UI.
+        role_create = 1
         body = struct.pack(">I", 0) + session + struct.pack(">I", role_create)
         logging.info("login user=%s roleCreate=%s", user_id, role_create)
         return pack_packet(packet.cmd, user_id, body=body)
@@ -2045,11 +2095,27 @@ class HeroLoginServer:
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
     def handle_create_role(self, packet: Packet) -> bytes:
+        profile = self.get_role_profile(packet.user_id)
+        profile.flag |= ROLE_FLAG_CREATE
+        if profile.profession <= 0:
+            profile.profession = DEFAULT_PROFESSION
+        self.apply_profession_title(profile)
+        profile.map_id = POST_TUTORIAL_MAP_ID
+        profile.map_type = 0
+        profile.pos_x = POST_TUTORIAL_POS_X
+        profile.pos_y = POST_TUTORIAL_POS_Y
+        self.db.save_role_profile(profile)
         self.created_users[packet.user_id] = True
         self.db.save_user_created(packet.user_id, True)
         self.complete_initial_task(packet.user_id)
-        self.get_role_profile(packet.user_id)
-        logging.info("create role user=%s", packet.user_id)
+        logging.info(
+            "create role user=%s map=%s pos=%s,%s profession=%s",
+            packet.user_id,
+            profile.map_id,
+            profile.pos_x,
+            profile.pos_y,
+            profile.profession,
+        )
         return pack_packet(packet.cmd, packet.user_id)
 
     def handle_game_login(self, packet: Packet) -> bytes:
@@ -2490,19 +2556,15 @@ class HeroLoginServer:
         for hit_idx in range(hit_count):
             if self.is_battle_won(battle_state):
                 break
-            target_action = action
-            if hit_idx > 0 and action.action_level % 2 == 1:
-                target_action = BattleRoundAction(
-                    pet_id=action.pet_id,
-                    apt_is_opponent=1,
-                    apt_pos=-1,
-                    action_type=action.action_type,
-                    action_level=action.action_level,
+            if hit_idx == 0:
+                target_user_id, target_pet_id, monster = self.select_opponent_battle_target(
+                    battle_state,
+                    action,
                 )
-            target_user_id, target_pet_id, monster = self.select_opponent_battle_target(
-                battle_state,
-                target_action,
-            )
+            else:
+                target_user_id, target_pet_id, monster = self.select_random_opponent_battle_target(
+                    battle_state,
+                )
             if monster is not None:
                 monster.hp = max(0, monster.hp - damage)
                 battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
@@ -2519,7 +2581,17 @@ class HeroLoginServer:
                     display_action_type=0 if hit_idx == 0 else followup_action_type,
                 )
             )
-        return BattleActionResult(tuple(loops))
+        return BattleActionResult(tuple(loops), split_loops_as_same_sequence=True)
+
+    def select_random_opponent_battle_target(
+        self,
+        battle_state: BattleState,
+    ) -> Tuple[int, int, Optional[BattleMonsterState]]:
+        alive = self.get_alive_battle_monsters(battle_state)
+        if not alive:
+            return 0, battle_state.monster_type_id, None
+        monster = secrets.choice(alive)
+        return 0, monster.pet_id, monster
 
     def resolve_monster_battle_action(
         self,
@@ -2957,6 +3029,98 @@ class HeroLoginServer:
             profile.flag2,
             1 if profile.flag & ROLE_FLAG_DRESS_MODE else 0,
         )
+        return pack_packet(packet.cmd, packet.user_id)
+
+    def handle_init_user_info(self, packet: Packet) -> bytes:
+        color = read_uint(packet.body, 0, 0xFFFFFF)
+        stone_id = read_uint(packet.body, 4, 0)
+        nick = read_protocol_string(packet.body, 8, 16)
+        profession = read_uint(packet.body, 24, DEFAULT_PROFESSION)
+        if profession <= 0:
+            profession = DEFAULT_PROFESSION
+
+        profile = self.get_role_profile(packet.user_id)
+        if nick:
+            profile.nick = nick
+        profile.color = protocol_uint(color, 0xFFFFFF)
+        profile.profession = protocol_ubyte(profession, DEFAULT_PROFESSION)
+        profile.flag |= ROLE_FLAG_CREATE
+        self.apply_profession_title(profile)
+        if profile.map_id == CREATE_ROLE_MAP_ID:
+            profile.pos_x = CREATE_ROLE_POS_X
+            profile.pos_y = CREATE_ROLE_POS_Y
+        apply_create_stone_attribute(profile, stone_id)
+        normalize_role_progress(profile)
+        self.db.save_role_profile(profile)
+
+        self.created_users[packet.user_id] = True
+        self.db.save_user_created(packet.user_id, True)
+        self.complete_initial_task(packet.user_id)
+
+        logging.info(
+            "init user info user=%s nick=%s color=%s stone=%s profession=%s",
+            packet.user_id,
+            profile.nick,
+            profile.color,
+            stone_id,
+            profile.profession,
+        )
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=pack_init_user_info(profile),
+        ) + pack_packet(
+            CMD_TITLE_EQUIP,
+            packet.user_id,
+            body=pack_honor_change(profile),
+        )
+
+    def handle_check_string(self, packet: Packet) -> bytes:
+        text = read_protocol_string(packet.body, 0, len(packet.body))
+        logging.info(
+            "check string user=%s text=%r body=%s",
+            packet.user_id,
+            text,
+            packet.body.hex(),
+        )
+        return pack_packet(packet.cmd, packet.user_id)
+
+    def handle_career_reselected(self, packet: Packet) -> bytes:
+        if len(packet.body) >= 4:
+            profession = read_uint(packet.body, 0, 0)
+        elif packet.body:
+            profession = packet.body[0]
+        else:
+            profession = DEFAULT_PROFESSION
+        if profession <= 0:
+            profession = DEFAULT_PROFESSION
+
+        profile = self.get_role_profile(packet.user_id)
+        profile.profession = protocol_ubyte(profession, DEFAULT_PROFESSION)
+        self.apply_profession_title(profile)
+        self.db.save_role_profile(profile)
+        logging.info(
+            "career selected user=%s profession=%s body=%s",
+            packet.user_id,
+            profile.profession,
+            packet.body.hex(),
+        )
+        return pack_packet(packet.cmd, packet.user_id)
+
+    def handle_change_nick_name(self, packet: Packet) -> bytes:
+        nick = read_fixed_string(packet.body, 0, 16)
+        if not nick:
+            logging.warning(
+                "invalid role nick change user=%s body=%s",
+                packet.user_id,
+                packet.body.hex(),
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        profile = self.get_role_profile(packet.user_id)
+        profile.nick = nick[:16]
+        self.db.save_role_profile(profile)
+        logging.info("role nick user=%s nick=%s", packet.user_id, profile.nick)
         return pack_packet(packet.cmd, packet.user_id)
 
     def handle_person_status_change(self, packet: Packet) -> bytes:
@@ -4045,26 +4209,13 @@ class HeroLoginServer:
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
     def handle_title_equip(self, packet: Packet) -> bytes:
-        # HonorChangeProtocol reads eight uint fields. TITLE_EQUIP and
-        # TITLE_NOW_UPDATE both use command 1201 on the client.
         honor_id = read_uint(packet.body, 0, 0)
         if honor_id != 0 and honor_id not in self.get_user_titles(packet.user_id):
             self.add_user_title(packet.user_id, honor_id)
         self.set_current_title(packet.user_id, honor_id)
         profile = self.get_role_profile(packet.user_id)
-        body = struct.pack(
-            ">IIIIIIII",
-            packet.user_id,
-            honor_id,
-            0,
-            profile.health,
-            profile.max_health,
-            profile.mana,
-            profile.max_mana,
-            profile.level,
-        )
         logging.info("title equip user=%s honor_id=%s", packet.user_id, honor_id)
-        return pack_packet(packet.cmd, packet.user_id, body=body)
+        return pack_packet(packet.cmd, packet.user_id, body=pack_honor_change(profile))
 
     def get_task_state(self, user_id: int, task_id: int) -> Optional[TaskState]:
         return self.get_task_states(user_id).get(task_id)
@@ -4099,17 +4250,6 @@ class HeroLoginServer:
         self.db.save_task(user_id, state)
         return state
 
-    def seed_initial_task(self, user_id: int) -> None:
-        user_tasks = self.get_task_states(user_id)
-        if INITIAL_TASK_ID not in user_tasks:
-            state = TaskState(
-                task_id=INITIAL_TASK_ID,
-                cur_node_id=0,
-                opt_time=int(time.time()),
-            )
-            user_tasks[INITIAL_TASK_ID] = state
-            self.db.save_task(user_id, state)
-
     def complete_initial_task(self, user_id: int) -> TaskState:
         buffer_data = bytearray(b"\x00" * TASK_BUFFER_LEN)
         buffer_data[0] = INITIAL_TASK_END_NODE_ID
@@ -4132,6 +4272,8 @@ class HeroLoginServer:
         return state.first_finish_time > 0
 
     def get_spawn_point(self, user_id: int) -> Tuple[int, int, int]:
+        if not self.created_users.get(user_id):
+            return CREATE_ROLE_MAP_ID, CREATE_ROLE_POS_X, CREATE_ROLE_POS_Y
         task_state = self.get_task_state(user_id, INITIAL_TASK_ID)
         if task_state is not None and self.is_task_finished(task_state):
             return POST_TUTORIAL_MAP_ID, POST_TUTORIAL_POS_X, POST_TUTORIAL_POS_Y
@@ -4146,6 +4288,8 @@ class HeroLoginServer:
                 profile = RoleProfile(
                     user_id=user_id,
                     nick=f"Hero{user_id % 10000}",
+                    flag=DEFAULT_ROLE_FLAG,
+                    profession=UNSELECTED_PROFESSION,
                     honor_id=honor_id,
                     reg_time=int(time.time()),
                     map_id=map_id,
@@ -4155,6 +4299,9 @@ class HeroLoginServer:
                 normalize_role_progress(profile)
                 self.db.save_role_profile(profile)
             else:
+                if profile.flag & ROLE_FLAG_CREATE and not self.created_users.get(user_id):
+                    self.created_users[user_id] = True
+                    self.db.save_user_created(user_id, True)
                 changed = normalize_role_progress(profile)
                 if not is_valid_map_id(profile.map_id):
                     map_id, pos_x, pos_y = self.get_spawn_point(user_id)
@@ -4184,6 +4331,23 @@ class HeroLoginServer:
                     )
                     profile.pos_x = pos_x
                     profile.pos_y = pos_y
+                    changed = True
+                elif profile.map_id == CREATE_ROLE_MAP_ID and profile.pos_y < CREATE_ROLE_POS_Y:
+                    logging.info(
+                        "repair create map position user=%s old=%s,%s new=%s,%s",
+                        user_id,
+                        profile.pos_x,
+                        profile.pos_y,
+                        CREATE_ROLE_POS_X,
+                        CREATE_ROLE_POS_Y,
+                    )
+                    profile.pos_x = CREATE_ROLE_POS_X
+                    profile.pos_y = CREATE_ROLE_POS_Y
+                    changed = True
+                if (
+                    profile.flag & ROLE_FLAG_CREATE
+                    and self.reconcile_initial_titles(profile)
+                ):
                     changed = True
                 if changed:
                     self.db.save_role_profile(profile)
@@ -4317,13 +4481,6 @@ class HeroLoginServer:
     def get_item_stacks(self, user_id: int) -> Dict[int, ItemStack]:
         if user_id not in self.item_stacks:
             stacks = self.db.load_item_stacks(user_id)
-            if not stacks:
-                stacks = {
-                    150001: ItemStack(good_id=150001, grid_id=1, count=10),
-                    280001: ItemStack(good_id=280001, grid_id=2, count=1),
-                }
-                for stack in stacks.values():
-                    self.db.save_item_stack(user_id, stack)
             self.item_stacks[user_id] = stacks
         return self.item_stacks[user_id]
 
@@ -4478,10 +4635,6 @@ class HeroLoginServer:
     def get_user_titles(self, user_id: int) -> Set[int]:
         if user_id not in self.user_titles:
             titles = self.db.load_user_titles(user_id)
-            if not titles:
-                titles = set(DEFAULT_HONOR_IDS)
-                for honor_id in titles:
-                    self.db.save_user_title(user_id, honor_id)
             self.user_titles[user_id] = titles
         return self.user_titles[user_id]
 
@@ -4490,6 +4643,46 @@ class HeroLoginServer:
         if honor_id not in titles:
             titles.add(honor_id)
             self.db.save_user_title(user_id, honor_id)
+
+    def remove_user_titles(self, user_id: int, honor_ids: Tuple[int, ...]) -> None:
+        if user_id in self.user_titles:
+            self.user_titles[user_id].difference_update(honor_ids)
+        self.db.delete_user_titles(user_id, honor_ids)
+
+    def apply_profession_title(self, profile: RoleProfile) -> int:
+        honor_id = get_initial_honor_id_for_profession(profile.profession)
+        if honor_id == 0:
+            return 0
+        self.add_user_title(profile.user_id, honor_id)
+        self.current_titles[profile.user_id] = honor_id
+        profile.honor_id = honor_id
+        self.db.save_current_title(profile.user_id, honor_id)
+        return honor_id
+
+    def reconcile_initial_titles(self, profile: RoleProfile) -> bool:
+        if profile.level > 1 or profile.profession_pharse != 0:
+            return False
+        honor_id = get_initial_honor_id_for_profession(profile.profession)
+        if honor_id == 0:
+            return False
+
+        remove_ids = set(LEGACY_DEFAULT_HONOR_IDS)
+        legacy_honor_id = get_legacy_initial_honor_id_for_profession(profile.profession)
+        if legacy_honor_id:
+            remove_ids.add(legacy_honor_id)
+        remove_ids.discard(honor_id)
+
+        titles = self.get_user_titles(profile.user_id)
+        removed_ids = tuple(sorted(title_id for title_id in remove_ids if title_id in titles))
+        if removed_ids:
+            self.remove_user_titles(profile.user_id, removed_ids)
+
+        if profile.honor_id != honor_id:
+            self.apply_profession_title(profile)
+            return True
+        if honor_id not in self.get_user_titles(profile.user_id):
+            self.add_user_title(profile.user_id, honor_id)
+        return bool(removed_ids)
 
     def get_current_title(self, user_id: int) -> int:
         profile = self.get_role_profile(user_id)
@@ -4738,6 +4931,18 @@ def read_fixed_string(body: bytes, offset: int, size: int) -> str:
     if offset < 0 or offset >= len(body) or size <= 0:
         return ""
     value = body[offset : offset + size].split(b"\x00", 1)[0]
+    return value.decode("utf-8", "replace").strip()
+
+
+def read_protocol_string(body: bytes, offset: int, size: int) -> str:
+    if offset < 0 or offset >= len(body) or size <= 0:
+        return ""
+    value = body[offset : offset + size].split(b"\x00", 1)[0]
+    for encoding in ("utf-8", "gb2312"):
+        try:
+            return value.decode(encoding).strip()
+        except UnicodeDecodeError:
+            pass
     return value.decode("utf-8", "replace").strip()
 
 
@@ -5249,6 +5454,25 @@ def normalize_role_progress(profile: RoleProfile) -> bool:
         profile.counter,
     )
     return changed or current != previous
+
+
+def apply_create_stone_attribute(profile: RoleProfile, stone_id: int) -> None:
+    attribute = CREATE_STONE_ATTRIBUTES.get(stone_id)
+    if attribute is None:
+        return
+    profile.earth = 0
+    profile.water = 0
+    profile.fire = 0
+    profile.wind = 0
+    setattr(profile, attribute, CREATE_STONE_ATTRIBUTE_VALUE)
+
+
+def get_initial_honor_id_for_profession(profession: int) -> int:
+    return PROFESSION_INITIAL_HONOR_IDS.get(profession, DEFAULT_HONOR_ID)
+
+
+def get_legacy_initial_honor_id_for_profession(profession: int) -> int:
+    return LEGACY_PROFESSION_INITIAL_HONOR_IDS.get(profession, 0)
 
 
 def parse_attr_point_request(body: bytes) -> Tuple[int, int, int, int, int]:
@@ -6500,13 +6724,24 @@ def pack_battle_action_loop(result: BattleActionLoopResult) -> bytes:
 
 
 def pack_battle_round_action_list(results: List[BattleActionResult]) -> bytes:
-    actions = [result for result in results if result.loops]
+    actions: List[Tuple[int, Tuple[BattleActionLoopResult, ...]]] = []
+    seq = 1
+    for result in results:
+        if not result.loops:
+            continue
+        if result.split_loops_as_same_sequence:
+            for loop in result.loops:
+                actions.append((seq, (loop,)))
+        else:
+            actions.append((seq, result.loops))
+        seq += 1
+
     body = struct.pack(">I", len(actions))
-    for seq, result in enumerate(actions, start=1):
-        first_loop = result.loops[0]
+    for action_seq, loops in actions:
+        first_loop = loops[0]
         body += struct.pack(
             ">IIIIIiiiIIhH",
-            seq,
+            action_seq,
             protocol_uint(first_loop.attacker_user_id),
             protocol_uint(first_loop.attacker_pet_id),
             0,
@@ -6517,9 +6752,9 @@ def pack_battle_round_action_list(results: List[BattleActionResult]) -> bytes:
             0,
             0,
             0,
-            len(result.loops),
+            len(loops),
         )
-        for loop_result in result.loops:
+        for loop_result in loops:
             body += pack_battle_action_loop(loop_result)
     return body
 
@@ -6728,6 +6963,88 @@ def pack_login_protocol(
     # GetRelationShipProtocol(data, roleInfo.userID) does not read uid when
     # userID is supplied by the caller. It reads six uint fields and a count.
     body += struct.pack(">IIIIIII", 0, 0, 0, 0, 0, 0, 0)
+    return body
+
+
+def pack_honor_change(profile: RoleProfile) -> bytes:
+    bonus = collect_person_stat_bonus(profile)
+    return struct.pack(
+        ">IIIIIIII",
+        protocol_uint_field("user_id", profile.user_id),
+        protocol_uint_field("honor_id", profile.honor_id),
+        0,
+        protocol_uint_field("health", profile.health + bonus.hp_max),
+        protocol_uint_field("max_health", profile.max_health + bonus.hp_max),
+        protocol_uint_field("mana", profile.mana + bonus.mp_max),
+        protocol_uint_field("max_mana", profile.max_mana + bonus.mp_max),
+        protocol_uint_field("profession_pharse", profile.profession_pharse),
+    )
+
+
+def pack_init_user_info(profile: RoleProfile) -> bytes:
+    bonus = collect_person_stat_bonus(profile)
+    body = fixed_bytes(profile.nick, 16)
+    body += struct.pack(
+        ">IIII",
+        profile.flag,
+        protocol_uint_field("profession", profile.profession),
+        protocol_uint_field("color", profile.color, 0xFFFFFF),
+        protocol_uint_field("reg_time", profile.reg_time),
+    )
+    body += struct.pack(
+        ">HHHHHH",
+        protocol_ushort(profile.stamina),
+        protocol_ushort(profile.strength),
+        protocol_ushort(profile.endurance),
+        protocol_ushort(profile.agility),
+        protocol_ushort(profile.intelligence),
+        protocol_ushort(profile.remaining_points),
+    )
+    body += struct.pack(
+        ">IIbbbbII",
+        protocol_uint_field("health", profile.health + bonus.hp_max),
+        protocol_uint_field("mana", profile.mana + bonus.mp_max),
+        protocol_byte(profile.earth),
+        protocol_byte(profile.water),
+        protocol_byte(profile.fire),
+        protocol_byte(profile.wind),
+        protocol_uint_field("injured_level", profile.injured_level),
+        protocol_uint_field("change_body_id", profile.change_body_id),
+    )
+
+    # setForInitInfo reads and discards these four uint fields.
+    body += struct.pack(
+        ">IIII",
+        protocol_uint_field("map_id", profile.map_id),
+        protocol_uint_field("map_type", profile.map_type),
+        protocol_uint_field("pos_x", profile.pos_x),
+        protocol_uint_field("pos_y", profile.pos_y),
+    )
+    body += struct.pack(
+        ">II",
+        protocol_uint_field("max_health", profile.max_health + bonus.hp_max),
+        protocol_uint_field("max_mana", profile.max_mana + bonus.mp_max),
+    )
+    body += struct.pack(
+        ">HHHHHHHHHHHHHHHHH",
+        protocol_ushort(profile.attack + bonus.attack),
+        0,
+        protocol_ushort(profile.defense + bonus.defense),
+        protocol_ushort(profile.magic_defense + bonus.mdefense),
+        protocol_ushort(profile.speed + bonus.speed),
+        protocol_ushort(profile.spirit + bonus.spirit),
+        protocol_ushort(profile.recovery + bonus.resume),
+        protocol_ushort(profile.hit + bonus.hit),
+        protocol_ushort(profile.dodge + bonus.dodge),
+        protocol_ushort(profile.critical + bonus.crit),
+        protocol_ushort(profile.counter + bonus.fightback),
+        protocol_ushort(profile.poison_resist),
+        protocol_ushort(profile.stone_resist),
+        protocol_ushort(profile.sleep_resist),
+        protocol_ushort(profile.curse_resist),
+        protocol_ushort(profile.confusion_resist),
+        protocol_ushort(profile.forget_resist),
+    )
     return body
 
 
@@ -7055,11 +7372,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--game-ip", default="127.0.0.1")
     parser.add_argument("--game-port", type=int, default=8989)
     parser.add_argument(
-        "--existing-role",
-        action="store_true",
-        help="skip create-role flow and enter the game as an existing character",
-    )
-    parser.add_argument(
         "--db",
         default=os.environ.get("MOER_DB", "moer_server.sqlite3"),
         help="sqlite database path for persisted role, task, item, and equip data",
@@ -7079,7 +7391,6 @@ def main() -> None:
         port=args.port,
         game_ip=args.game_ip,
         game_port=args.game_port,
-        existing_role=args.existing_role,
         db_path=args.db,
     )
     asyncio.run(login_server.serve_forever())
