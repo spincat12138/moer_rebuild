@@ -453,7 +453,11 @@ class BattleActionLoopResult:
     rebound_mp: int = 0
     use_item_id: int = 0
     display_action_type: int = 0
-    combo_group: int = 0
+
+
+@dataclass(frozen=True)
+class BattleActionResult:
+    loops: Tuple[BattleActionLoopResult, ...]
 
 
 @dataclass
@@ -2245,23 +2249,22 @@ class HeroLoginServer:
         self,
         user_id: int,
         battle_state: BattleState,
-    ) -> List[BattleActionLoopResult]:
-        results: List[BattleActionLoopResult] = []
+    ) -> List[BattleActionResult]:
+        results: List[BattleActionResult] = []
         battle_state.defending_pet_ids = set()
         for action in self.build_battle_turn_order(user_id, battle_state):
             if self.is_battle_won(battle_state) or battle_state.escaped:
                 break
             if action is None:
                 for monster in self.get_alive_battle_monsters(battle_state):
-                    results.append(self.resolve_monster_battle_action(user_id, battle_state, monster))
+                    results.append(BattleActionResult((
+                        self.resolve_monster_battle_action(user_id, battle_state, monster),
+                    )))
                 continue
             result = self.resolve_player_battle_action(user_id, battle_state, action)
             if result is None:
                 continue
-            if isinstance(result, list):
-                results.extend(result)
-            else:
-                results.append(result)
+            results.append(result)
             if battle_state.escaped or self.is_battle_won(battle_state):
                 break
         return results
@@ -2316,13 +2319,13 @@ class HeroLoginServer:
         user_id: int,
         battle_state: BattleState,
         action: BattleRoundAction,
-    ) -> Optional[object]:
+    ) -> Optional[BattleActionResult]:
         action_type = self.resolve_auto_battle_action_type(action)
         metadata = get_battle_action_metadata(action_type)
         action_kind = metadata.action_type if metadata is not None else 0
         if action_kind == BATTLE_ACTION_TYPE_ESCAPE:
             battle_state.escaped = True
-            return BattleActionLoopResult(
+            return BattleActionResult((BattleActionLoopResult(
                 attacker_user_id=user_id,
                 attacker_pet_id=action.pet_id,
                 target_user_id=user_id,
@@ -2330,7 +2333,7 @@ class HeroLoginServer:
                 action_type=action_type,
                 action_level=action.action_level,
                 state2=BATTLE_STATE2_ESCAPE_SUCCESS,
-            )
+            ),))
         if action_kind in (
             BATTLE_ACTION_TYPE_DEFENSE,
             BATTLE_ACTION_TYPE_STATE_DEFENSE,
@@ -2343,7 +2346,7 @@ class HeroLoginServer:
                 user_id,
                 action,
             )
-            return BattleActionLoopResult(
+            return BattleActionResult((BattleActionLoopResult(
                 attacker_user_id=user_id,
                 attacker_pet_id=action.pet_id,
                 target_user_id=target_user_id,
@@ -2352,16 +2355,16 @@ class HeroLoginServer:
                 action_level=action.action_level,
                 state2=BATTLE_STATE2_INJURED,
                 change_hp=30 + max(0, action.action_level - 1) * 10,
-            )
+            ),))
         if action_kind == BATTLE_ACTION_TYPE_STANDBY:
-            return BattleActionLoopResult(
+            return BattleActionResult((BattleActionLoopResult(
                 attacker_user_id=user_id,
                 attacker_pet_id=action.pet_id,
                 target_user_id=user_id,
                 target_pet_id=action.pet_id,
                 action_type=action_type,
                 action_level=action.action_level,
-            )
+            ),))
 
         if action_type in (BATTLE_ROLE_CHASE_SKILL_ID, BATTLE_PET_CHASE_SKILL_ID):
             return self.resolve_chase_battle_action(user_id, battle_state, action, action_type)
@@ -2388,7 +2391,7 @@ class HeroLoginServer:
         if monster is not None:
             monster.hp = max(0, monster.hp - damage)
             battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
-        return BattleActionLoopResult(
+        return BattleActionResult((BattleActionLoopResult(
             attacker_user_id=user_id,
             attacker_pet_id=action.pet_id,
             target_user_id=target_user_id,
@@ -2398,7 +2401,7 @@ class HeroLoginServer:
             state2=BATTLE_STATE2_INJURED,
             change_hp=-damage,
             increase_hp=increase_hp,
-        )
+        ),))
 
     def resolve_auto_battle_action_type(self, action: BattleRoundAction) -> int:
         if action.action_type != BATTLE_AUTO_ACTION_ID:
@@ -2444,11 +2447,15 @@ class HeroLoginServer:
         battle_state: BattleState,
         action: BattleRoundAction,
         action_type: int,
-    ) -> List[BattleActionLoopResult]:
+    ) -> BattleActionResult:
         hit_count = chase_hit_count(action.action_level)
         damage = max(1, int(self.calculate_player_battle_damage(action) * chase_damage_ratio(action.action_level)))
         loops: List[BattleActionLoopResult] = []
-        combo_group = id(action)
+        followup_action_type = (
+            BATTLE_ROLE_BASE_SKILL_ID
+            if action.pet_id == 0
+            else BATTLE_PET_BASE_SKILL_IDS[0]
+        )
         for hit_idx in range(hit_count):
             if self.is_battle_won(battle_state):
                 break
@@ -2478,10 +2485,10 @@ class HeroLoginServer:
                     action_level=action.action_level,
                     state2=BATTLE_STATE2_INJURED,
                     change_hp=-damage,
-                    combo_group=combo_group,
+                    display_action_type=0 if hit_idx == 0 else followup_action_type,
                 )
             )
-        return loops
+        return BattleActionResult(tuple(loops))
 
     def resolve_monster_battle_action(
         self,
@@ -6461,22 +6468,16 @@ def pack_battle_action_loop(result: BattleActionLoopResult) -> bytes:
     )
 
 
-def pack_battle_round_action_list(results: List[BattleActionLoopResult]) -> bytes:
-    groups: List[List[BattleActionLoopResult]] = []
-    for result in results:
-        if result.combo_group and groups and groups[-1][0].combo_group == result.combo_group:
-            groups[-1].append(result)
-        else:
-            groups.append([result])
-
-    body = struct.pack(">I", len(groups))
-    for seq, group in enumerate(groups, start=1):
-        result = group[0]
+def pack_battle_round_action_list(results: List[BattleActionResult]) -> bytes:
+    actions = [result for result in results if result.loops]
+    body = struct.pack(">I", len(actions))
+    for seq, result in enumerate(actions, start=1):
+        first_loop = result.loops[0]
         body += struct.pack(
             ">IIIIIiiiIIhH",
             seq,
-            protocol_uint(result.attacker_user_id),
-            protocol_uint(result.attacker_pet_id),
+            protocol_uint(first_loop.attacker_user_id),
+            protocol_uint(first_loop.attacker_pet_id),
             0,
             0,
             0,
@@ -6485,9 +6486,9 @@ def pack_battle_round_action_list(results: List[BattleActionLoopResult]) -> byte
             0,
             0,
             0,
-            len(group),
+            len(result.loops),
         )
-        for loop_result in group:
+        for loop_result in result.loops:
             body += pack_battle_action_loop(loop_result)
     return body
 
