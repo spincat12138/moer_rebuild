@@ -90,6 +90,7 @@ CMD_SKILL_DEL = 1604
 CMD_SKILL_PET_DEL = 1605
 CMD_PET_ALLOCATE_ATTRPOINTS = 1606
 CMD_SKILL_UNLOCK_PET = 1607
+CMD_BATTLE_SET_SKILL_LEVEL = 1608
 CMD_SKILL_EXP_SHARE = 1609
 CMD_GET_XING = 1610
 CMD_PET_LIST_CHANGE_FLAG = 1611
@@ -128,12 +129,10 @@ ROLE_FLAG_DRESS_MODE = 1 << 15
 DEFAULT_ROLE_FLAG = ROLE_FLAG_NORMAL
 DEFAULT_PROFESSION = 1
 UNSELECTED_PROFESSION = 0
-CREATE_STONE_ATTRIBUTE_VALUE = 10
-CREATE_STONE_ATTRIBUTES = {
-    120001: "wind",
-    120002: "earth",
-    120003: "water",
-    120004: "fire",
+CREATE_STONE_ITEM_IDS = (120001, 120002, 120003, 120004)
+INITIAL_CLOTH_EQUIP_PARTS = (1, 2, 3, 4)
+PROFESSION_EXTRA_INITIAL_CLOTHES = {
+    1: (130013,),
 }
 DEFAULT_HONOR_ID = 0
 LEGACY_DEFAULT_HONOR_IDS = (1, 2, 3)
@@ -204,6 +203,7 @@ PET_MAX_LEVEL = 99
 MALL_MODULE_XML_PATH = os.path.join("res", "config", "mallmodule.xml")
 COMMODITY_XML_PATH = os.path.join("res", "config", "commodity.xml")
 EQUIP_XML_PATH = os.path.join("res", "config", "equip.xml")
+PROFESSION_XML_PATH = os.path.join("res", "config", "professtion.xml")
 TITLE_XML_PATH = os.path.join("res", "config", "titles.xml")
 PET_XML_PATH = os.path.join(
     "decompiled",
@@ -246,6 +246,7 @@ BATTLE_ROUND_SYNC_BASE_DELAY_SECONDS = 1.8
 BATTLE_ROUND_SYNC_ACTION_DELAY_SECONDS = 1.35
 BATTLE_ROUND_SYNC_LOOP_DELAY_SECONDS = 0.75
 BATTLE_AUTO_ACTION_ID = 1000000
+BATTLE_ROLE_DOUQI_SKILL_ID = 107
 BATTLE_ROLE_CHASE_SKILL_ID = 102
 BATTLE_PET_CHASE_SKILL_ID = 5102
 BATTLE_ROLE_BASE_SKILL_ID = 10
@@ -615,6 +616,10 @@ class EquipStats:
     rinebriation: int = 0
     rconfusion: int = 0
     roblivion: int = 0
+    earth: int = 0
+    water: int = 0
+    fire: int = 0
+    wind: int = 0
     crystal_attr: int = 0
     bless_type: int = 0
     activated: int = 0
@@ -654,6 +659,10 @@ class PersonStatBonus:
     dodge: int = 0
     crit: int = 0
     fightback: int = 0
+    earth: int = 0
+    water: int = 0
+    fire: int = 0
+    wind: int = 0
 
 
 ROLE_PROFILE_COLUMNS = (
@@ -1979,6 +1988,8 @@ class HeroLoginServer:
             return self.handle_pet_allocate_attrpoints(packet)
         if packet.cmd == CMD_SKILL_UNLOCK_PET:
             return self.handle_skill_unlock_pet(packet)
+        if packet.cmd == CMD_BATTLE_SET_SKILL_LEVEL:
+            return self.handle_battle_set_skill_level(packet)
         if packet.cmd == CMD_SKILL_EXP_SHARE:
             return self.handle_skill_exp_share(packet)
         if packet.cmd == CMD_MAP_GET_MONSTERS:
@@ -2465,6 +2476,8 @@ class HeroLoginServer:
 
         if action_type in (BATTLE_ROLE_CHASE_SKILL_ID, BATTLE_PET_CHASE_SKILL_ID):
             return self.resolve_chase_battle_action(user_id, battle_state, action, action_type)
+        if action_type == BATTLE_ROLE_DOUQI_SKILL_ID:
+            return self.resolve_douqi_battle_action(user_id, battle_state, action)
 
         damage = self.calculate_player_battle_damage(action)
         increase_hp = 0
@@ -2537,6 +2550,51 @@ class HeroLoginServer:
                 return 0, monster.pet_id, monster
         monster = alive[0]
         return 0, monster.pet_id, monster
+
+    def select_opponent_battle_targets(
+        self,
+        battle_state: BattleState,
+        action: BattleRoundAction,
+        target_count: int,
+    ) -> Tuple[BattleMonsterState, ...]:
+        alive = sorted(self.get_alive_battle_monsters(battle_state), key=lambda item: item.pos_idx)
+        if not alive or target_count <= 0:
+            return ()
+        selected: List[BattleMonsterState] = []
+        for monster in alive:
+            if monster.pos_idx == action.apt_pos:
+                selected.append(monster)
+                break
+        for monster in alive:
+            if len(selected) >= target_count:
+                break
+            if monster not in selected:
+                selected.append(monster)
+        return tuple(selected)
+
+    def resolve_douqi_battle_action(
+        self,
+        user_id: int,
+        battle_state: BattleState,
+        action: BattleRoundAction,
+    ) -> BattleActionResult:
+        damage = self.calculate_player_battle_damage(action)
+        target_count = douqi_target_count(action.action_level)
+        loops: List[BattleActionLoopResult] = []
+        for monster in self.select_opponent_battle_targets(battle_state, action, target_count):
+            monster.hp = max(0, monster.hp - damage)
+            loops.append(BattleActionLoopResult(
+                attacker_user_id=user_id,
+                attacker_pet_id=action.pet_id,
+                target_user_id=0,
+                target_pet_id=monster.pet_id,
+                action_type=BATTLE_ROLE_DOUQI_SKILL_ID,
+                action_level=action.action_level,
+                state2=BATTLE_STATE2_INJURED,
+                change_hp=-damage,
+            ))
+        battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
+        return BattleActionResult(tuple(loops), split_loops_as_same_sequence=True)
 
     def resolve_chase_battle_action(
         self,
@@ -2918,10 +2976,10 @@ class HeroLoginServer:
             pet_state=0,
             race=profile.race,
             can_catch=False,
-            earth=profile.earth,
-            water=profile.water,
-            fire=profile.fire,
-            wind=profile.wind,
+            earth=profile.earth + bonus.earth,
+            water=profile.water + bonus.water,
+            fire=profile.fire + bonus.fire,
+            wind=profile.wind + bonus.wind,
             profession=profile.profession,
         )
         body += struct.pack(">b", min(len(equips), 127))
@@ -2931,7 +2989,7 @@ class HeroLoginServer:
         for skill in skills[:127]:
             body += pack_battle_avatar_skill(
                 skill.skill_id,
-                role_skill_max_level(profile, skill.skill_id),
+                skill.level,
                 skill.level,
             )
         return body
@@ -3049,21 +3107,28 @@ class HeroLoginServer:
         if profile.map_id == CREATE_ROLE_MAP_ID:
             profile.pos_x = CREATE_ROLE_POS_X
             profile.pos_y = CREATE_ROLE_POS_Y
-        apply_create_stone_attribute(profile, stone_id)
+        reset_create_stone_attribute(profile)
         normalize_role_progress(profile)
         self.db.save_role_profile(profile)
+        stone_granted = self.grant_create_stone_item(packet.user_id, stone_id)
+        initial_clothes = self.grant_initial_profession_clothes(
+            packet.user_id,
+            profile.profession,
+        )
 
         self.created_users[packet.user_id] = True
         self.db.save_user_created(packet.user_id, True)
         self.complete_initial_task(packet.user_id)
 
         logging.info(
-            "init user info user=%s nick=%s color=%s stone=%s profession=%s",
+            "init user info user=%s nick=%s color=%s stone=%s stone_granted=%s profession=%s initial_clothes=%s",
             packet.user_id,
             profile.nick,
             profile.color,
             stone_id,
+            stone_granted,
             profile.profession,
+            initial_clothes,
         )
         return pack_packet(
             packet.cmd,
@@ -3799,6 +3864,55 @@ class HeroLoginServer:
         logging.info("role skill del user=%s skill=%s", packet.user_id, skill_id)
         return pack_packet(packet.cmd, packet.user_id)
 
+    def handle_battle_set_skill_level(self, packet: Packet) -> bytes:
+        pet_id = read_uint(packet.body, 0, 0)
+        skill_id = read_uint(packet.body, 4, 0)
+        skill_level = read_uint(packet.body, 8, 0)
+        if skill_id <= 0 or skill_level <= 0:
+            logging.warning(
+                "invalid battle skill level user=%s pet=%s skill=%s level=%s body=%s",
+                packet.user_id,
+                pet_id,
+                skill_id,
+                skill_level,
+                packet.body.hex(),
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        if pet_id == 0:
+            skill = self.get_role_skills(packet.user_id).get(skill_id)
+            if skill is None or skill_level > skill.level:
+                logging.warning(
+                    "invalid role battle skill level user=%s skill=%s selected=%s learned=%s",
+                    packet.user_id,
+                    skill_id,
+                    skill_level,
+                    0 if skill is None else skill.level,
+                )
+                return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+        else:
+            pet = self.get_pets(packet.user_id).get(pet_id)
+            skill = next((item for item in pet.skills if item.skill_id == skill_id), None) if pet else None
+            if pet is None or skill is None or skill_level > skill.level:
+                logging.warning(
+                    "invalid pet battle skill level user=%s pet=%s skill=%s selected=%s learned=%s",
+                    packet.user_id,
+                    pet_id,
+                    skill_id,
+                    skill_level,
+                    0 if skill is None else skill.level,
+                )
+                return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
+
+        logging.debug(
+            "battle skill level user=%s pet=%s skill=%s level=%s",
+            packet.user_id,
+            pet_id,
+            skill_id,
+            skill_level,
+        )
+        return pack_packet(packet.cmd, packet.user_id)
+
     def handle_skill_exp_share(self, packet: Packet) -> bytes:
         skill_id = read_uint(packet.body, 0, 0)
         experience = read_uint(packet.body, 4, 0)
@@ -4511,6 +4625,43 @@ class HeroLoginServer:
         else:
             stack.count += max(1, count)
         self.db.save_item_stack(user_id, stack)
+
+    def grant_create_stone_item(self, user_id: int, stone_id: int) -> bool:
+        if stone_id not in CREATE_STONE_ITEM_IDS:
+            return False
+        equips = self.get_equips(user_id)
+        if any(equip.good_id in CREATE_STONE_ITEM_IDS for equip in equips.values()):
+            return False
+        self.add_mall_item(user_id, stone_id, 1)
+        return True
+
+    def grant_initial_profession_clothes(
+        self,
+        user_id: int,
+        profession: int,
+    ) -> Tuple[int, ...]:
+        initial_item_ids = get_profession_initial_clothes(profession)
+        equip_parts = get_equip_part_map()
+        item_ids = tuple(
+            item_id for item_id in initial_item_ids
+            if equip_parts.get(item_id) in INITIAL_CLOTH_EQUIP_PARTS
+        )
+        item_ids += tuple(
+            item_id for item_id in PROFESSION_EXTRA_INITIAL_CLOTHES.get(profession, ())
+            if item_id in initial_item_ids
+        )
+        if not item_ids:
+            return ()
+        equips = self.get_equips(user_id)
+        existing_good_ids = {equip.good_id for equip in equips.values()}
+        granted: List[int] = []
+        for item_id in item_ids:
+            if item_id in existing_good_ids:
+                continue
+            self.add_mall_item(user_id, item_id, 1)
+            existing_good_ids.add(item_id)
+            granted.append(item_id)
+        return tuple(granted)
 
     def consume_item(self, user_id: int, item_id: int, count: int = 1) -> bool:
         if item_id <= 0 or count <= 0:
@@ -5456,15 +5607,11 @@ def normalize_role_progress(profile: RoleProfile) -> bool:
     return changed or current != previous
 
 
-def apply_create_stone_attribute(profile: RoleProfile, stone_id: int) -> None:
-    attribute = CREATE_STONE_ATTRIBUTES.get(stone_id)
-    if attribute is None:
-        return
+def reset_create_stone_attribute(profile: RoleProfile) -> None:
     profile.earth = 0
     profile.water = 0
     profile.fire = 0
     profile.wind = 0
-    setattr(profile, attribute, CREATE_STONE_ATTRIBUTE_VALUE)
 
 
 def get_initial_honor_id_for_profession(profession: int) -> int:
@@ -5738,6 +5885,8 @@ def is_mall_equip_item(item_id: int) -> bool:
 _COMMODITY_ITEMS: Optional[Dict[int, Tuple[Tuple[int, ...], Tuple[int, ...]]]] = None
 _MALL_ITEM_INFOS: Optional[Dict[int, MallCommodityInfo]] = None
 _EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
+_EQUIP_PARTS: Optional[Dict[int, int]] = None
+_PROFESSION_INITIAL_CLOTHES: Optional[Dict[int, Tuple[int, ...]]] = None
 _TITLE_STATS: Optional[Dict[int, TitleStats]] = None
 _PET_STYLE_IDS: Optional[Dict[int, int]] = None
 _PET_TALENT_SKILL_IDS: Optional[Dict[int, Tuple[int, ...]]] = None
@@ -5993,6 +6142,10 @@ def get_equip_stats_map() -> Dict[int, Dict[int, EquipStats]]:
                         rinebriation=parse_first_int_attr(level_node, ("ResistCommination",), 0),
                         rconfusion=parse_first_int_attr(level_node, ("ResistConfusion",), 0),
                         roblivion=parse_first_int_attr(level_node, ("ResistOblivion",), 0),
+                        earth=parse_first_int_attr(level_node, ("Earth",), 0),
+                        water=parse_first_int_attr(level_node, ("Water",), 0),
+                        fire=parse_first_int_attr(level_node, ("Fire",), 0),
+                        wind=parse_first_int_attr(level_node, ("Wind",), 0),
                         crystal_attr=parse_first_int_attr(level_node, ("CrystalAttr",), 0),
                         bless_type=parse_first_int_attr(level_node, ("BlessType",), 0),
                         activated=parse_first_int_attr(level_node, ("Activated",), 0),
@@ -6006,6 +6159,49 @@ def get_equip_stats_map() -> Dict[int, Dict[int, EquipStats]]:
 
     _EQUIP_STATS = stats_map
     return _EQUIP_STATS
+
+
+def get_equip_part_map() -> Dict[int, int]:
+    global _EQUIP_PARTS
+    if _EQUIP_PARTS is not None:
+        return _EQUIP_PARTS
+
+    equip_parts: Dict[int, int] = {}
+    if os.path.exists(EQUIP_XML_PATH):
+        try:
+            root = ET.parse(EQUIP_XML_PATH).getroot()
+            for item in root.findall(".//Item"):
+                good_id = parse_int_attr(item, ("ID", "ItemID"), 0)
+                if good_id:
+                    equip_parts[good_id] = parse_int_attr(item, ("EquipPart",), 0)
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load equip parts %s: %s", EQUIP_XML_PATH, exc)
+
+    _EQUIP_PARTS = equip_parts
+    return _EQUIP_PARTS
+
+
+def get_profession_initial_clothes(profession: int) -> Tuple[int, ...]:
+    global _PROFESSION_INITIAL_CLOTHES
+    if _PROFESSION_INITIAL_CLOTHES is None:
+        clothes_by_profession: Dict[int, Tuple[int, ...]] = {}
+        if os.path.exists(PROFESSION_XML_PATH):
+            try:
+                root = ET.parse(PROFESSION_XML_PATH).getroot()
+                for prof_node in root.findall(".//Prof"):
+                    prof_id = parse_int_attr(prof_node, ("ID",), 0)
+                    if prof_id:
+                        clothes_by_profession[prof_id] = parse_int_list_attr(
+                            prof_node.get("Clothes", "") or ""
+                        )
+            except (ET.ParseError, OSError, ValueError) as exc:
+                logging.warning(
+                    "failed to load profession initial clothes %s: %s",
+                    PROFESSION_XML_PATH,
+                    exc,
+                )
+        _PROFESSION_INITIAL_CLOTHES = clothes_by_profession
+    return _PROFESSION_INITIAL_CLOTHES.get(profession, ())
 
 
 def get_title_stats_map() -> Dict[int, TitleStats]:
@@ -6629,7 +6825,7 @@ def pack_pet_battle_avatar(
         skill_level = skill.level
         if is_pet_talent_skill(pet, skill.skill_id):
             skill_level = pet_talent_skill_level_for_level(pet.level)
-        body += pack_battle_avatar_skill(skill.skill_id, PET_TALENT_SKILL_MAX_LEVEL, skill_level)
+        body += pack_battle_avatar_skill(skill.skill_id, skill_level, skill_level)
     return body
 
 
@@ -6686,6 +6882,14 @@ def protocol_short(value: int, default: int = 0) -> int:
 
 def chase_hit_count(level: int) -> int:
     return max(2, min(6, (max(1, level) + 1) // 2 + 1))
+
+
+def douqi_target_count(level: int) -> int:
+    safe_level = max(1, min(10, level))
+    min_count = (safe_level + 1) // 2
+    if safe_level % 2 == 1:
+        return min_count
+    return secrets.randbelow(2) + min_count
 
 
 def chase_damage_ratio(level: int) -> float:
@@ -6858,6 +7062,10 @@ def collect_person_stat_bonus(
             bonus.dodge += stats.dodge
             bonus.crit += stats.crit
             bonus.fightback += stats.fightback
+            bonus.earth += stats.earth
+            bonus.water += stats.water
+            bonus.fire += stats.fire
+            bonus.wind += stats.wind
 
     return bonus
 
@@ -7111,10 +7319,10 @@ def pack_more_person_info(
     # earth, water, fire, wind
     body += struct.pack(
         ">bbbb",
-        protocol_byte(profile.earth),
-        protocol_byte(profile.water),
-        protocol_byte(profile.fire),
-        protocol_byte(profile.wind),
+        protocol_byte(profile.earth + bonus.earth),
+        protocol_byte(profile.water + bonus.water),
+        protocol_byte(profile.fire + bonus.fire),
+        protocol_byte(profile.wind + bonus.wind),
     )
 
     # injuredLevel, changeBodyID, mapID, mapType, posX, posY, baseAction, advAction
@@ -7163,7 +7371,7 @@ def pack_simple_person_info(
     equips: Tuple[EquipItem, ...] = (),
     pet: Optional[PetInfo] = None,
 ) -> bytes:
-    bonus = collect_person_stat_bonus(profile)
+    bonus = collect_person_stat_bonus(profile, equips, include_equips=True)
     body = b""
     body += struct.pack(">I", profile.user_id)
     body += fixed_bytes(profile.nick, 16)
@@ -7252,7 +7460,7 @@ def pack_person_info(
     equips: Tuple[EquipItem, ...] = (),
     pet: Optional[PetInfo] = None,
 ) -> bytes:
-    bonus = collect_person_stat_bonus(profile)
+    bonus = collect_person_stat_bonus(profile, equips, include_equips=True)
     body = b""
     body += struct.pack(">I", profile.user_id)
     body += fixed_bytes(profile.nick, 16)
@@ -7314,10 +7522,10 @@ def pack_person_info(
     # earth, water, fire, wind
     body += struct.pack(
         ">bbbb",
-        protocol_byte(profile.earth),
-        protocol_byte(profile.water),
-        protocol_byte(profile.fire),
-        protocol_byte(profile.wind),
+        protocol_byte(profile.earth + bonus.earth),
+        protocol_byte(profile.water + bonus.water),
+        protocol_byte(profile.fire + bonus.fire),
+        protocol_byte(profile.wind + bonus.wind),
     )
 
     # injuredLevel, changeBodyID, mapID, mapType, posX, posY, baseAction, advAction

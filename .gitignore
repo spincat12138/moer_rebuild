@@ -29,6 +29,8 @@ logs/
 tools/
 
 # SWF backups and temporary patched variants
+dll/backup/
+login/backup/
 module/com/mole2/module/app/backup/
 module/com/mole2/module/app/**/backup/
 module/com/mole2/module/**/backup/

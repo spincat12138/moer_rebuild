@@ -26,6 +26,29 @@
 
 ## 协议事实
 
+### `1608 BATTLE_SET_SKILL_LEVEL`
+
+客户端在战斗中切换技能等级时会发送：
+
+```text
+petID:uint
+skillID:uint
+skillLevel:uint
+```
+
+服务端处理位置：
+
+```text
+server.py:handle_battle_set_skill_level
+```
+
+规则：
+
+- `petID == 0` 表示人物技能，非 0 表示宠物技能。
+- `skillLevel` 必须大于 0，且不能超过角色/宠物已经学会的技能等级。
+- 非法等级应返回 `error=1`，不要静默成功。
+- 客户端技能列表只应下发实际可选等级，避免玩家在客户端选择未学习等级后触发 `1608` warning。
+
 ### `1308 BATTLE_ROUND_ACTION`
 
 客户端发送位置：
@@ -183,6 +206,45 @@ aptPos = -1
 
 `Type=4` 走回血逻辑，目标应按 `aptIsOpponent/aptPos` 选择己方目标，不应默认攻击敌方。
 
+### 斗气
+
+人物斗气：`107`。
+
+相关来源：
+
+```text
+src/ClientCoreDLL/binaryData/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin
+src/ClientCoreDLL/binaryData/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin
+```
+
+客户端配置要点：
+
+- `SkillXMLConfig` 中必须启用 `ID=107` 的人物技能配置，否则技能栏不显示。
+- `BattleActionListConfig` 中必须启用 `Action ID=107`。
+- 斗气是人物技能，武器限制需要覆盖当前可用武器；本轮已补 `Weapon=1` 和 `Weapon=2`，否则释放时会报武器不符。
+
+服务端处理位置：
+
+```text
+server.py:resolve_douqi_battle_action
+server.py:douqi_target_count
+server.py:pack_battle_round_action_list
+```
+
+目标数量规则：
+
+- 斗气按技能等级决定目标数量，不是连续释放多次技能。
+- 奇数等级固定目标数：`1级=1`、`3级=2`、`5级=3`。
+- 偶数等级随机在相邻区间内取值：`2级=1~2`、`4级=2~3`。
+- 服务端先选客户端指定 `aptPos` 对应的存活怪物，再按敌方 `posIdx` 从小到大补足其它存活怪物。
+
+动作打包规则：
+
+- 每个目标对应一个光球/loop。
+- 多个光球必须保持同一个 `seq`，即 `BattleActionResult(split_loops_as_same_sequence=True)`。
+- `pack_battle_round_action_list` 遇到 `split_loops_as_same_sequence=True` 时，会把多个 loop 拆成多条 action，但共用同一个 `seq`；客户端会表现为同一次技能同时攻击多个目标。
+- 不要把斗气实现成连续多次释放，也不要用不同 `seq` 表示多个目标，否则视觉和回合语义都会变成多次独立出手。
+
 ### 逃跑
 
 逃跑是普通回合动作，不能点击后立即结束：
@@ -240,6 +302,11 @@ python -m py_compile server.py
 - 怪物显示血量为 `120/120`，与服务端内部 HP 一致。
 - AUTO 自动战斗命中敌方默认目标。
 - 追击 7 级打包为 1 个 action、5 个 loop。
+- `1608` 已支持战斗中选择技能等级，非法等级返回 `error=1`。
+- 技能列表下发等级改为已学习等级，客户端只显示可选等级。
+- 斗气 `107` 可在技能栏显示，释放时不再报武器不符。
+- 斗气 2 级按 `1~2` 个目标随机命中，不固定为 2 个。
+- 斗气 5 级以同一 `seq` 同时生成 3 个光球攻击 3 个敌人，不是连续释放 3 次技能。
 - `11201/group3306` 可生成 2 只怪物。
 - 指定 `aptPos` 可以命中对应怪物实例。
 - 怪物 HP 归零后不再追加怪物攻击，并进入胜利结算。
