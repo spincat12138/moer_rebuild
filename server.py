@@ -123,6 +123,16 @@ POST_TUTORIAL_MAP_ID = 11104
 POST_TUTORIAL_POS_X = 554
 POST_TUTORIAL_POS_Y = 253
 TASK_STATE_DISABLE_FINISH = 2
+TASK_SUMMARY_XML_PATH = os.path.join("res", "task", "summary.xml")
+TASK_OUTPUT_TYPE_PERSON_PROPERTY = 1
+TASK_OUTPUT_TYPE_ITEM = 2
+TASK_OUTPUT_TYPE_EQUIP = 4
+TASK_OUTPUT_TYPE_TEMP_ITEM = 10
+TASK_REWARD_ALWAYS_OUTPUT_ID = 255
+TASK_PERSON_PROP_XIAOMEE = 50001
+TASK_PERSON_PROP_EXP_UNASSIGN = 50002
+TASK_PERSON_PROP_EXP_ASSIGN = 50003
+TASK_PERSON_PROP_SKILL_EXP_UNASSIGN = 50004
 ROLE_FLAG_CREATE = 1 << 1
 ROLE_FLAG_NORMAL = 1 << 3
 ROLE_FLAG_DRESS_MODE = 1 << 15
@@ -236,7 +246,7 @@ DEFAULT_BATTLE_MONSTER_GROUP_ID = 5
 DEFAULT_BATTLE_MONSTER_REFRESH_ID = 1
 DEFAULT_BATTLE_MONSTER_COUNT = 1
 DEFAULT_BATTLE_REWARD_EXP = 20
-DEFAULT_BATTLE_SKILL_REWARD_EXP = 5
+DEFAULT_BATTLE_SKILL_REWARD_EXP = 10
 DEFAULT_BATTLE_MONSTER_HP = 120
 DEFAULT_BATTLE_MONSTER_ATTACK_DAMAGE = 18
 DEFAULT_BATTLE_MONSTER_SPEED = 55
@@ -339,6 +349,16 @@ class TaskState:
     expend_item_count: int = 0
     opt_time: int = 0
     buffer: bytes = b"\x00" * TASK_BUFFER_LEN
+
+
+@dataclass(frozen=True)
+class TaskReward:
+    role_exp: int = 0
+    exp_tree: int = 0
+    skill_tree_exp: int = 0
+    xiaomee: int = 0
+    item_counts: Tuple[Tuple[int, int], ...] = ()
+    equip_counts: Tuple[Tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -498,6 +518,12 @@ class BattleActionResult:
     split_loops_as_same_sequence: bool = False
 
 
+@dataclass(frozen=True)
+class BattleRoleSkillReward:
+    skill: RoleSkill
+    experience: int
+
+
 @dataclass
 class BattleState:
     user_id: int
@@ -513,7 +539,7 @@ class BattleState:
     monsters: List[BattleMonsterState] = field(default_factory=list)
     round_actions: List[BattleRoundAction] = field(default_factory=list)
     acted_pet_ids: Set[int] = field(default_factory=set)
-    role_action_skill_ids: Set[int] = field(default_factory=set)
+    role_action_skill_counts: Dict[int, int] = field(default_factory=dict)
     last_released_skill_by_pet_id: Dict[int, Tuple[int, int]] = field(default_factory=dict)
     selected_skill_by_pet_id: Dict[int, Tuple[int, int]] = field(default_factory=dict)
     defending_pet_ids: Set[int] = field(default_factory=set)
@@ -836,6 +862,15 @@ class ServerDatabase:
                 PRIMARY KEY (user_id, task_id)
             );
 
+            CREATE TABLE IF NOT EXISTS task_reward_claims (
+                user_id INTEGER NOT NULL,
+                task_id INTEGER NOT NULL,
+                node_id INTEGER NOT NULL,
+                output_id INTEGER NOT NULL,
+                claimed_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, task_id, node_id, output_id)
+            );
+
             CREATE TABLE IF NOT EXISTS item_stacks (
                 user_id INTEGER NOT NULL,
                 good_id INTEGER NOT NULL,
@@ -911,6 +946,15 @@ class ServerDatabase:
                 PRIMARY KEY (user_id, pet_id, skill_id)
             );
 
+            CREATE TABLE IF NOT EXISTS pet_battle_skill_states (
+                user_id INTEGER NOT NULL,
+                pet_id INTEGER NOT NULL,
+                skill_id INTEGER NOT NULL,
+                skill_level INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, pet_id)
+            );
+
             CREATE TABLE IF NOT EXISTS role_skills (
                 user_id INTEGER NOT NULL,
                 skill_id INTEGER NOT NULL,
@@ -922,6 +966,13 @@ class ServerDatabase:
             CREATE TABLE IF NOT EXISTS role_skill_states (
                 user_id INTEGER PRIMARY KEY,
                 skill_tree_exp INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS role_battle_skill_states (
+                user_id INTEGER PRIMARY KEY,
+                skill_id INTEGER NOT NULL,
+                skill_level INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
 
@@ -1246,6 +1297,52 @@ class ServerDatabase:
         )
         self.conn.commit()
 
+    def load_role_battle_skill_state(
+        self,
+        user_id: int,
+    ) -> Optional[Tuple[int, int]]:
+        row = self.conn.execute(
+            """
+            SELECT skill_id, skill_level
+            FROM role_battle_skill_states
+            WHERE user_id=?
+            """,
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        skill_id = int(row[0])
+        skill_level = int(row[1])
+        if skill_id <= 0 or skill_level <= 0:
+            return None
+        return skill_id, skill_level
+
+    def save_role_battle_skill_state(
+        self,
+        user_id: int,
+        skill_id: int,
+        skill_level: int,
+    ) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO role_battle_skill_states (
+                user_id, skill_id, skill_level, updated_at
+            )
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                skill_id=excluded.skill_id,
+                skill_level=excluded.skill_level,
+                updated_at=excluded.updated_at
+            """,
+            (
+                user_id,
+                skill_id,
+                max(1, skill_level),
+                int(time.time()),
+            ),
+        )
+        self.conn.commit()
+
     def load_created_users(self) -> Dict[int, bool]:
         rows = self.conn.execute("SELECT user_id, created FROM users").fetchall()
         return {int(user_id): bool(created) for user_id, created in rows}
@@ -1318,6 +1415,25 @@ class ServerDatabase:
             ),
         )
         self.conn.commit()
+
+    def mark_task_reward_claimed(
+        self,
+        user_id: int,
+        task_id: int,
+        node_id: int,
+        output_id: int,
+    ) -> bool:
+        cursor = self.conn.execute(
+            """
+            INSERT OR IGNORE INTO task_reward_claims (
+                user_id, task_id, node_id, output_id, claimed_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, task_id, node_id, output_id, int(time.time())),
+        )
+        self.conn.commit()
+        return cursor.rowcount > 0
 
     def load_item_stacks(self, user_id: int) -> Dict[int, ItemStack]:
         rows = self.conn.execute(
@@ -1488,6 +1604,53 @@ class ServerDatabase:
             )
         self.conn.commit()
 
+    def load_pet_battle_skill_states(
+        self,
+        user_id: int,
+    ) -> Dict[int, Tuple[int, int]]:
+        rows = self.conn.execute(
+            """
+            SELECT pet_id, skill_id, skill_level
+            FROM pet_battle_skill_states
+            WHERE user_id=?
+            ORDER BY pet_id
+            """,
+            (user_id,),
+        ).fetchall()
+        return {
+            int(pet_id): (int(skill_id), max(1, int(skill_level)))
+            for pet_id, skill_id, skill_level in rows
+            if int(pet_id) > 0 and int(skill_id) > 0 and int(skill_level) > 0
+        }
+
+    def save_pet_battle_skill_state(
+        self,
+        user_id: int,
+        pet_id: int,
+        skill_id: int,
+        skill_level: int,
+    ) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO pet_battle_skill_states (
+                user_id, pet_id, skill_id, skill_level, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, pet_id) DO UPDATE SET
+                skill_id=excluded.skill_id,
+                skill_level=excluded.skill_level,
+                updated_at=excluded.updated_at
+            """,
+            (
+                user_id,
+                pet_id,
+                skill_id,
+                max(1, skill_level),
+                int(time.time()),
+            ),
+        )
+        self.conn.commit()
+
     def load_user_titles(self, user_id: int) -> Set[int]:
         rows = self.conn.execute(
             """
@@ -1608,6 +1771,7 @@ class HeroLoginServer:
         self.created_users: Dict[int, bool] = self.db.load_created_users()
         self.task_states: Dict[int, Dict[int, TaskState]] = {}
         self.task_end_nodes = load_task_end_nodes()
+        self.task_rewards = load_task_rewards()
         self.role_profiles: Dict[int, RoleProfile] = {}
         self.role_skills: Dict[int, Dict[int, RoleSkill]] = {}
         self.role_skill_states: Dict[int, RoleSkillState] = {}
@@ -2266,13 +2430,17 @@ class HeroLoginServer:
         if not self.is_battle_round_ready(packet.user_id, battle_state):
             return accepted + acted_notice
 
+        auto_notices = self.record_assist_pet_auto_battle_actions(
+            packet.user_id,
+            battle_state,
+        )
         round_results = self.resolve_battle_round(packet.user_id, battle_state)
         action_return = pack_packet(
             CMD_BATTLE_ROUND_ACTION_RETURN,
             packet.user_id,
             body=pack_battle_round_action_list(round_results),
         )
-        response = accepted + acted_notice + action_return
+        response = accepted + acted_notice + auto_notices + action_return
         if battle_state.escaped:
             response += self.finish_pve_battle(packet.user_id, battle_state, escaped=True)
             battle_state.completed = True
@@ -2332,15 +2500,35 @@ class HeroLoginServer:
                 action if item.pet_id == pet_id else item
                 for item in battle_state.round_actions
             ]
-        if pet_id == 0 and self.is_rewardable_role_battle_skill(user_id, action_type):
-            battle_state.role_action_skill_ids.add(action_type)
-
     def is_battle_round_ready(self, user_id: int, battle_state: BattleState) -> bool:
         expected_pet_ids = set([0])
         active_pet = self.get_active_pet(user_id)
         if active_pet is not None:
             expected_pet_ids.add(active_pet.pet_id)
         return expected_pet_ids.issubset(battle_state.acted_pet_ids)
+
+    def record_assist_pet_auto_battle_actions(
+        self,
+        user_id: int,
+        battle_state: BattleState,
+    ) -> bytes:
+        active_pet = self.get_active_pet(user_id)
+        active_pet_id = active_pet.pet_id if active_pet is not None else 0
+        notices = b""
+        for pet in self.get_assist_battle_pets(user_id, active_pet_id):
+            if pet.pet_id in battle_state.acted_pet_ids:
+                continue
+            self.record_battle_round_action(
+                user_id,
+                battle_state,
+                pet.pet_id,
+                1,
+                -1,
+                BATTLE_AUTO_ACTION_ID,
+                1,
+            )
+            notices += self.pack_battle_round_act_notice(user_id, pet.pet_id)
+        return notices
 
     def is_rewardable_role_battle_skill(self, user_id: int, action_type: int) -> bool:
         metadata = get_battle_action_metadata(action_type)
@@ -2440,7 +2628,9 @@ class HeroLoginServer:
             action,
         )
         if action.pet_id == 0 and self.is_rewardable_role_battle_skill(user_id, action_type):
-            battle_state.role_action_skill_ids.add(action_type)
+            battle_state.role_action_skill_counts[action_type] = (
+                battle_state.role_action_skill_counts.get(action_type, 0) + 1
+            )
         metadata = get_battle_action_metadata(action_type)
         action_kind = metadata.action_type if metadata is not None else 0
         if action_kind == BATTLE_ACTION_TYPE_ESCAPE:
@@ -2549,7 +2739,7 @@ class HeroLoginServer:
             last_released[1],
         ):
             return last_released
-        last_released = self.last_released_battle_skills.get(user_id, {}).get(action.pet_id)
+        last_released = self.get_last_released_battle_skills(user_id).get(action.pet_id)
         if last_released is not None and self.is_valid_battle_skill_selection(
             user_id,
             action.pet_id,
@@ -2568,6 +2758,18 @@ class HeroLoginServer:
         if action.pet_id == 0:
             return BATTLE_ROLE_BASE_SKILL_ID, 1
         return BATTLE_PET_BASE_SKILL_IDS[0], 1
+
+    def get_last_released_battle_skills(
+        self,
+        user_id: int,
+    ) -> Dict[int, Tuple[int, int]]:
+        if user_id not in self.last_released_battle_skills:
+            skills = self.db.load_pet_battle_skill_states(user_id)
+            role_skill = self.db.load_role_battle_skill_state(user_id)
+            if role_skill is not None:
+                skills[0] = role_skill
+            self.last_released_battle_skills[user_id] = skills
+        return self.last_released_battle_skills[user_id]
 
     def remember_released_battle_skill(
         self,
@@ -2589,10 +2791,25 @@ class HeroLoginServer:
             return
         if self.is_valid_battle_skill_selection(user_id, pet_id, skill_id, skill_level):
             battle_state.last_released_skill_by_pet_id[pet_id] = (skill_id, skill_level)
-            self.last_released_battle_skills.setdefault(user_id, {})[pet_id] = (
-                skill_id,
-                skill_level,
-            )
+            remembered_skills = self.get_last_released_battle_skills(user_id)
+            remembered_skill = (skill_id, skill_level)
+            saved_skill = remembered_skills.get(pet_id)
+            remembered_skills[pet_id] = remembered_skill
+            if saved_skill == remembered_skill:
+                return
+            if pet_id == 0:
+                self.db.save_role_battle_skill_state(
+                    user_id,
+                    skill_id,
+                    skill_level,
+                )
+            else:
+                self.db.save_pet_battle_skill_state(
+                    user_id,
+                    pet_id,
+                    skill_id,
+                    skill_level,
+                )
 
     def is_valid_battle_skill_selection(
         self,
@@ -2873,13 +3090,33 @@ class HeroLoginServer:
                 ),
             )
 
+        old_profile = self.get_role_profile(user_id)
+        old_profile_level = old_profile.level
         profile = self.apply_role_exp_tree(user_id, DEFAULT_BATTLE_REWARD_EXP)
-        pet = self.get_active_pet(user_id)
-        if pet is not None:
-            self.apply_pet_exp_tree(user_id, pet.pet_id, DEFAULT_BATTLE_REWARD_EXP)
+        active_pet = self.get_active_pet(user_id)
+        active_pet_id = active_pet.pet_id if active_pet is not None else 0
+        battle_pets = []
+        if active_pet is not None:
+            battle_pets.append(active_pet)
+        battle_pets.extend(self.get_assist_battle_pets(user_id, active_pet_id))
+        rewarded_pets: List[PetInfo] = []
+        rewarded_pet_ids: Set[int] = set()
+        old_pet_levels: Dict[int, int] = {}
+        for pet in battle_pets:
+            if pet.pet_id in rewarded_pet_ids:
+                continue
+            old_pet_levels[pet.pet_id] = pet.level
+            rewarded_pet = self.apply_pet_exp_tree(
+                user_id,
+                pet.pet_id,
+                DEFAULT_BATTLE_REWARD_EXP,
+            )
+            if rewarded_pet is not None:
+                rewarded_pets.append(rewarded_pet)
+                rewarded_pet_ids.add(rewarded_pet.pet_id)
         role_skill_rewards = self.apply_battle_role_skill_rewards(
             user_id,
-            battle_state.role_action_skill_ids,
+            battle_state.role_action_skill_counts,
         )
 
         response = pack_packet(
@@ -2887,19 +3124,19 @@ class HeroLoginServer:
             user_id,
             body=pack_battle_result_avatar(
                 0,
-                0,
+                max(0, profile.level - old_profile_level),
                 DEFAULT_BATTLE_REWARD_EXP,
                 profile.experience,
             )
             + pack_battle_result_role_rewards(role_skill_rewards),
         )
-        if pet is not None:
+        for pet in rewarded_pets:
             response += pack_packet(
                 CMD_BATTLE_OVER_DATA_PVE,
                 user_id,
                 body=pack_battle_result_avatar(
                     pet.pet_id,
-                    0,
+                    max(0, pet.level - old_pet_levels.get(pet.pet_id, pet.level)),
                     DEFAULT_BATTLE_REWARD_EXP,
                     pet.experience,
                 ),
@@ -2914,17 +3151,20 @@ class HeroLoginServer:
     def apply_battle_role_skill_rewards(
         self,
         user_id: int,
-        skill_ids: Set[int],
-    ) -> Tuple[RoleSkill, ...]:
-        rewards: List[RoleSkill] = []
-        for skill_id in sorted(skill_ids):
+        skill_counts: Dict[int, int],
+    ) -> Tuple[BattleRoleSkillReward, ...]:
+        rewards: List[BattleRoleSkillReward] = []
+        for skill_id in sorted(skill_counts):
+            reward_exp = DEFAULT_BATTLE_SKILL_REWARD_EXP * max(0, skill_counts[skill_id])
+            if reward_exp <= 0:
+                continue
             skill = self.add_battle_role_skill_experience(
                 user_id,
                 skill_id,
-                DEFAULT_BATTLE_SKILL_REWARD_EXP,
+                reward_exp,
             )
             if skill is not None:
-                rewards.append(skill)
+                rewards.append(BattleRoleSkillReward(skill=skill, experience=reward_exp))
         return tuple(rewards)
 
     def add_battle_role_skill_experience(
@@ -4360,6 +4600,7 @@ class HeroLoginServer:
             task_id,
             buffer_data=buffer_data,
             cur_node_id=0,
+            reward_output_id=1,
         )
         logging.info(
             "task submit+accept task_id=%s data_id=%s node_id=%s",
@@ -4386,6 +4627,7 @@ class HeroLoginServer:
             task_id,
             buffer_data=buffer_data,
             cur_node_id=node_id,
+            reward_output_id=node_output_set_id or 1,
         )
         logging.info(
             "task submit+node task_id=%s node_id=%s output=%s data_id=%s half=%s",
@@ -4411,7 +4653,12 @@ class HeroLoginServer:
         task_id = read_uint(packet.body, 0, 0)
         buffer_data = read_task_buffer(packet.body, 4)
         data_id = read_uint(packet.body, len(packet.body) - 4, 0)
-        self.upsert_task_state(packet.user_id, task_id, buffer_data=buffer_data)
+        self.upsert_task_state(
+            packet.user_id,
+            task_id,
+            buffer_data=buffer_data,
+            reward_output_id=1,
+        )
         logging.info("task submit buffer task_id=%s data_id=%s", task_id, data_id)
         return pack_packet(packet.cmd, packet.user_id, body=struct.pack(">II", task_id, data_id))
 
@@ -4460,6 +4707,7 @@ class HeroLoginServer:
         *,
         buffer_data: Optional[bytes] = None,
         cur_node_id: Optional[int] = None,
+        reward_output_id: int = 1,
     ) -> TaskState:
         user_tasks = self.get_task_states(user_id)
         state = user_tasks.get(task_id)
@@ -4473,6 +4721,7 @@ class HeroLoginServer:
             state.cur_node_id = cur_node_id
         state.opt_time = int(time.time())
         self.reconcile_task_finish(user_id, state)
+        self.apply_task_reward(user_id, state, reward_output_id)
         self.db.save_task(user_id, state)
         return state
 
@@ -4683,12 +4932,12 @@ class HeroLoginServer:
             self.db.save_role_profile(profile)
         return profile
 
-    def reconcile_task_finish(self, user_id: int, state: TaskState) -> None:
+    def reconcile_task_finish(self, user_id: int, state: TaskState) -> bool:
         if self.is_task_finished(state):
-            return
+            return False
         end_nodes = self.task_end_nodes.get(state.task_id)
         if not end_nodes:
-            return
+            return False
         last_finished_node_id = get_task_buffer_finished_node(state.buffer)
         if state.cur_node_id in end_nodes or last_finished_node_id in end_nodes:
             now = int(time.time())
@@ -4703,6 +4952,108 @@ class HeroLoginServer:
                 state.cur_node_id,
                 last_finished_node_id,
             )
+            return True
+        return False
+
+    def apply_task_reward(
+        self,
+        user_id: int,
+        state: TaskState,
+        reward_output_id: int = 1,
+    ) -> None:
+        node_id = state.cur_node_id
+        reward = self.claim_task_reward(user_id, state.task_id, node_id, reward_output_id)
+        buffer_node_id = get_task_buffer_finished_node(state.buffer)
+        if reward is None and buffer_node_id != node_id:
+            node_id = buffer_node_id
+            reward = self.claim_task_reward(user_id, state.task_id, node_id, reward_output_id)
+        if reward is None:
+            return
+
+        if reward.role_exp > 0:
+            self.apply_role_exp_tree(user_id, reward.role_exp)
+        if reward.exp_tree > 0:
+            house_state = self.get_house_state(user_id)
+            house_state.tree_exp = min(
+                0xFFFFFFFF,
+                max(0, house_state.tree_exp) + reward.exp_tree,
+            )
+            self.save_house_state(house_state)
+        if reward.skill_tree_exp > 0:
+            skill_state = self.get_role_skill_state(user_id)
+            skill_state.skill_tree_exp = min(
+                0xFFFFFFFF,
+                max(0, skill_state.skill_tree_exp) + reward.skill_tree_exp,
+            )
+            self.db.save_role_skill_state(skill_state)
+        if reward.xiaomee > 0:
+            profile = self.get_role_profile(user_id)
+            profile.xiaomee = min(0xFFFFFFFF, max(0, profile.xiaomee) + reward.xiaomee)
+            self.db.save_role_profile(profile)
+        for item_id, count in reward.item_counts:
+            self.add_stack_item(user_id, item_id, count)
+        for item_id, count in reward.equip_counts:
+            self.add_equip_item(user_id, item_id, count)
+        logging.info(
+            "task reward user=%s task_id=%s node_id=%s output=%s exp=%s exp_tree=%s skill_exp=%s xiaomee=%s items=%s equips=%s",
+            user_id,
+            state.task_id,
+            node_id,
+            reward_output_id,
+            reward.role_exp,
+            reward.exp_tree,
+            reward.skill_tree_exp,
+            reward.xiaomee,
+            reward.item_counts,
+            reward.equip_counts,
+        )
+
+    def claim_task_reward(
+        self,
+        user_id: int,
+        task_id: int,
+        node_id: int,
+        reward_output_id: int,
+    ) -> Optional[TaskReward]:
+        reward_parts: List[TaskReward] = []
+        for output_id in (
+            max(1, int(reward_output_id)),
+            TASK_REWARD_ALWAYS_OUTPUT_ID,
+        ):
+            reward = self.task_rewards.get((task_id, node_id, output_id))
+            if reward is not None and self.db.mark_task_reward_claimed(
+                user_id,
+                task_id,
+                node_id,
+                output_id,
+            ):
+                reward_parts.append(reward)
+        if not reward_parts:
+            return None
+
+        item_counts: Dict[int, int] = {}
+        equip_counts: Dict[int, int] = {}
+        role_exp = 0
+        exp_tree = 0
+        skill_tree_exp = 0
+        xiaomee = 0
+        for reward in reward_parts:
+            role_exp += reward.role_exp
+            exp_tree += reward.exp_tree
+            skill_tree_exp += reward.skill_tree_exp
+            xiaomee += reward.xiaomee
+            for item_id, count in reward.item_counts:
+                item_counts[item_id] = item_counts.get(item_id, 0) + count
+            for item_id, count in reward.equip_counts:
+                equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+        return TaskReward(
+            role_exp=role_exp,
+            exp_tree=exp_tree,
+            skill_tree_exp=skill_tree_exp,
+            xiaomee=xiaomee,
+            item_counts=tuple(sorted(item_counts.items())),
+            equip_counts=tuple(sorted(equip_counts.items())),
+        )
 
     def get_item_stacks(self, user_id: int) -> Dict[int, ItemStack]:
         if user_id not in self.item_stacks:
@@ -4710,21 +5061,20 @@ class HeroLoginServer:
             self.item_stacks[user_id] = stacks
         return self.item_stacks[user_id]
 
-    def add_mall_item(self, user_id: int, item_id: int, count: int) -> None:
-        if is_mall_equip_item(item_id):
-            equips = self.get_equips(user_id)
-            for _index in range(max(1, count)):
-                unique_id = next_equip_unique_id(equips)
-                equip = EquipItem(
-                    unique_id=unique_id,
-                    good_id=item_id,
-                    grid_id=next_equip_grid_id(equips),
-                    level=get_equip_stats(item_id).level,
-                )
-                equips[unique_id] = equip
-                self.db.save_equip(user_id, equip)
-            return
+    def add_equip_item(self, user_id: int, item_id: int, count: int) -> None:
+        equips = self.get_equips(user_id)
+        for _index in range(max(1, count)):
+            unique_id = next_equip_unique_id(equips)
+            equip = EquipItem(
+                unique_id=unique_id,
+                good_id=item_id,
+                grid_id=next_equip_grid_id(equips),
+                level=get_equip_stats(item_id).level,
+            )
+            equips[unique_id] = equip
+            self.db.save_equip(user_id, equip)
 
+    def add_stack_item(self, user_id: int, item_id: int, count: int) -> None:
         stacks = self.get_item_stacks(user_id)
         stack = stacks.get(item_id)
         if stack is None:
@@ -4737,6 +5087,12 @@ class HeroLoginServer:
         else:
             stack.count += max(1, count)
         self.db.save_item_stack(user_id, stack)
+
+    def add_mall_item(self, user_id: int, item_id: int, count: int) -> None:
+        if is_mall_equip_item(item_id):
+            self.add_equip_item(user_id, item_id, count)
+            return
+        self.add_stack_item(user_id, item_id, count)
 
     def grant_create_stone_item(self, user_id: int, stone_id: int) -> bool:
         if stone_id not in CREATE_STONE_ITEM_IDS:
@@ -5821,6 +6177,118 @@ def normalize_task_buffer(buffer_data: bytes) -> bytes:
 def get_task_buffer_finished_node(buffer_data: bytes) -> int:
     buffer_data = normalize_task_buffer(buffer_data)
     return buffer_data[0] if buffer_data else 0
+
+
+def read_int_attr(element: ET.Element, name: str, default: int = 0) -> int:
+    value = element.get(name)
+    if value is None or value == "":
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
+
+def merge_task_rewards(
+    rewards: Dict[Tuple[int, int, int], TaskReward],
+    task_id: int,
+    node_id: int,
+    output_id: int,
+    reward: TaskReward,
+) -> None:
+    if (
+        reward.role_exp <= 0
+        and reward.exp_tree <= 0
+        and reward.skill_tree_exp <= 0
+        and reward.xiaomee <= 0
+        and not reward.item_counts
+        and not reward.equip_counts
+    ):
+        return
+    current = rewards.get((task_id, node_id, output_id))
+    if current is None:
+        rewards[(task_id, node_id, output_id)] = reward
+        return
+    item_counts: Dict[int, int] = {}
+    for item_id, count in current.item_counts + reward.item_counts:
+        item_counts[item_id] = item_counts.get(item_id, 0) + count
+    equip_counts: Dict[int, int] = {}
+    for item_id, count in current.equip_counts + reward.equip_counts:
+        equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+    rewards[(task_id, node_id, output_id)] = TaskReward(
+        role_exp=current.role_exp + reward.role_exp,
+        exp_tree=current.exp_tree + reward.exp_tree,
+        skill_tree_exp=current.skill_tree_exp + reward.skill_tree_exp,
+        xiaomee=current.xiaomee + reward.xiaomee,
+        item_counts=tuple(sorted(item_counts.items())),
+        equip_counts=tuple(sorted(equip_counts.items())),
+    )
+
+
+def load_task_rewards(
+    path: str = TASK_SUMMARY_XML_PATH,
+) -> Dict[Tuple[int, int, int], TaskReward]:
+    rewards: Dict[Tuple[int, int, int], TaskReward] = {}
+    try:
+        root = ET.parse(path).getroot()
+    except Exception as exc:
+        logging.warning("failed to load task rewards %s: %s", path, exc)
+        return rewards
+
+    for task in root.findall(".//Tasks/Task"):
+        task_id = read_int_attr(task, "ID")
+        if task_id <= 0:
+            continue
+        for node in task.findall("Node"):
+            node_id = read_int_attr(node, "ID")
+            if node_id <= 0:
+                continue
+            for out_item in node.findall("OutItem"):
+                out_id = read_int_attr(out_item, "ID")
+                if out_id <= 0:
+                    continue
+                role_exp = 0
+                exp_tree = 0
+                skill_tree_exp = 0
+                xiaomee = 0
+                item_counts: Dict[int, int] = {}
+                equip_counts: Dict[int, int] = {}
+                for item in out_item.findall("Item"):
+                    out_type = read_int_attr(item, "OutType")
+                    item_id = read_int_attr(item, "ItemId")
+                    count = max(0, read_int_attr(item, "Count", 1))
+                    if item_id <= 0 or count <= 0:
+                        continue
+                    if out_type == TASK_OUTPUT_TYPE_PERSON_PROPERTY:
+                        if item_id == TASK_PERSON_PROP_EXP_UNASSIGN:
+                            role_exp += count
+                        elif item_id == TASK_PERSON_PROP_EXP_ASSIGN:
+                            exp_tree += count
+                        elif item_id == TASK_PERSON_PROP_SKILL_EXP_UNASSIGN:
+                            skill_tree_exp += count
+                        elif item_id == TASK_PERSON_PROP_XIAOMEE:
+                            xiaomee += count
+                    elif out_type in (TASK_OUTPUT_TYPE_ITEM, TASK_OUTPUT_TYPE_TEMP_ITEM):
+                        item_counts[item_id] = item_counts.get(item_id, 0) + count
+                    elif out_type == TASK_OUTPUT_TYPE_EQUIP:
+                        equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+                merge_task_rewards(
+                    rewards,
+                    task_id,
+                    node_id,
+                    out_id,
+                    TaskReward(
+                        role_exp=role_exp,
+                        exp_tree=exp_tree,
+                        skill_tree_exp=skill_tree_exp,
+                        xiaomee=xiaomee,
+                        item_counts=tuple(sorted(item_counts.items())),
+                        equip_counts=tuple(sorted(equip_counts.items())),
+                    ),
+                )
+
+    logging.info("loaded task rewards for %s task nodes", len(rewards))
+    return rewards
 
 
 def load_level_exp_values(path: str = LEVEL_EXP_XML_PATH) -> Tuple[int, ...]:
@@ -7102,14 +7570,16 @@ def pack_battle_result_avatar(
     )
 
 
-def pack_battle_result_role_rewards(skills: Tuple[RoleSkill, ...]) -> bytes:
-    body = struct.pack(">b", min(len(skills), 127))
-    for skill in skills[:127]:
+def pack_battle_result_role_rewards(
+    rewards: Tuple[BattleRoleSkillReward, ...],
+) -> bytes:
+    body = struct.pack(">b", min(len(rewards), 127))
+    for reward in rewards[:127]:
         body += struct.pack(
             ">IbI",
-            protocol_uint(skill.skill_id),
+            protocol_uint(reward.skill.skill_id),
             0,
-            protocol_uint(DEFAULT_BATTLE_SKILL_REWARD_EXP),
+            protocol_uint(reward.experience),
         )
     body += struct.pack(">bb", 0, 0)
     return body
