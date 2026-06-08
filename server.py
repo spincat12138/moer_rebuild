@@ -124,9 +124,18 @@ POST_TUTORIAL_POS_X = 554
 POST_TUTORIAL_POS_Y = 253
 TASK_STATE_DISABLE_FINISH = 2
 TASK_SUMMARY_XML_PATH = os.path.join("res", "task", "summary.xml")
+TASK_XML_DIR = os.path.join("res", "task", "xml2")
+TASK_BUFFER_MAX_STEPS = 10
+TASK_BUFFER_MONSTER_ID_OFFSET = 1 + TASK_BUFFER_MAX_STEPS + 36
+TASK_BUFFER_MONSTER_COUNT_OFFSET = 1 + TASK_BUFFER_MAX_STEPS + 40
+TASK_BUFFER_MONSTER_TARGET_COUNT_OFFSET = 1 + TASK_BUFFER_MAX_STEPS + 41
 TASK_OUTPUT_TYPE_PERSON_PROPERTY = 1
 TASK_OUTPUT_TYPE_ITEM = 2
+TASK_OUTPUT_TYPE_PET = 3
 TASK_OUTPUT_TYPE_EQUIP = 4
+TASK_OUTPUT_TYPE_ROLE_SKILL = 5
+TASK_OUTPUT_TYPE_HONOR = 6
+TASK_OUTPUT_TYPE_APPLICATION = 7
 TASK_OUTPUT_TYPE_TEMP_ITEM = 10
 TASK_REWARD_ALWAYS_OUTPUT_ID = 255
 TASK_PERSON_PROP_XIAOMEE = 50001
@@ -220,6 +229,11 @@ PET_XML_PATH = os.path.join(
     "ClientCoreDLL_binary",
     "169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin",
 )
+BEAST_GROUP_XML_PATH = os.path.join(
+    "decompiled",
+    "ClientCoreDLL_binary",
+    "2_com.mole2.core.config.BeastgrpConfig_BeastClass_com.mole2.core.config.BeastgrpConfig_BeastClass.bin",
+)
 NPC_SKILLS_XML_PATH = os.path.join("res", "config", "npcSkills.xml")
 SKILL_XML_PATH = os.path.join(
     "decompiled",
@@ -233,6 +247,9 @@ BATTLE_ACTION_LIST_XML_PATH = os.path.join(
 )
 DEFAULT_ROLE_SKILL_LEVEL = 1
 DEFAULT_ROLE_SKILL_EXP = 0
+DEFAULT_TASK_REWARD_PET_LEVEL = 1
+DEFAULT_TASK_REWARD_PET_GROW_VALUE = 200
+DEFAULT_TASK_REWARD_PET_TALENT_SKILL_COUNT = 2
 DEFAULT_SKILL_BASE_EXP = 1800
 MAX_ROLE_SKILL_LEVEL = 10
 SKILL_LEVEL_EXP_RATIOS = (0, 1, 4, 11, 25, 46, 74, 102, 137, 179)
@@ -359,6 +376,51 @@ class TaskReward:
     xiaomee: int = 0
     item_counts: Tuple[Tuple[int, int], ...] = ()
     equip_counts: Tuple[Tuple[int, int], ...] = ()
+    pet_counts: Tuple[Tuple[int, int], ...] = ()
+    role_skill_levels: Tuple[Tuple[int, int], ...] = ()
+    honor_ids: Tuple[int, ...] = ()
+    application_flags: int = 0
+
+
+@dataclass(frozen=True)
+class PetMetadata:
+    nick: str
+    race: int
+    physique: int
+    strength: int
+    endurance: int
+    quick: int
+    intelligence: int
+    earth: int
+    water: int
+    fire: int
+    wind: int
+    grow_value: int
+    talent_skill_ids: Tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class TaskBattleCondition:
+    task_id: int
+    node_id: int
+    parent_node_ids: Tuple[int, ...]
+    battle_id: int
+    target_count: int
+
+
+@dataclass(frozen=True)
+class BattleResultTaskInfo:
+    task_id: int
+    node_id: int
+    monster_type_id: int
+    monster_count: int
+    monster_target_count: int
+    opponent_count: int = 0
+    opponent_target_count: int = 0
+    target_skill_used_times: int = 0
+
+
+TaskParentNodeMap = Dict[int, Dict[int, Tuple[int, ...]]]
 
 
 @dataclass
@@ -473,6 +535,12 @@ class MapMonsterSpawn:
     pos_x: int
     pos_y: int
     count: int
+
+
+@dataclass(frozen=True)
+class BeastGroupMonster:
+    type_id: int
+    pos_idx: int
 
 
 @dataclass(frozen=True)
@@ -1772,6 +1840,8 @@ class HeroLoginServer:
         self.task_states: Dict[int, Dict[int, TaskState]] = {}
         self.task_end_nodes = load_task_end_nodes()
         self.task_rewards = load_task_rewards()
+        self.task_parent_nodes = load_task_parent_nodes()
+        self.task_battle_conditions_by_battle_id = load_task_battle_conditions()
         self.role_profiles: Dict[int, RoleProfile] = {}
         self.role_skills: Dict[int, Dict[int, RoleSkill]] = {}
         self.role_skill_states: Dict[int, RoleSkillState] = {}
@@ -2336,12 +2406,21 @@ class HeroLoginServer:
             group_id = DEFAULT_BATTLE_MONSTER_GROUP_ID
         if refresh_id <= 0:
             refresh_id = DEFAULT_BATTLE_MONSTER_REFRESH_ID
-        monster_type_id = get_monster_type_id_for_group(group_id)
         profile = self.get_role_profile(packet.user_id)
         spawn = get_map_monster_spawn(profile.map_id, group_id, refresh_id)
-        monster_count = spawn.count if spawn is not None else get_monster_count_for_group(group_id)
+        beast_group_monsters = get_beast_group_monsters(profile.map_id, group_id)
         if spawn is not None:
             monster_type_id = spawn.type_id
+            monsters = create_battle_monsters(monster_type_id, spawn.count)
+        elif beast_group_monsters:
+            monsters = create_battle_monsters_from_beast_group(beast_group_monsters)
+            monster_type_id = monsters[0].type_id if monsters else DEFAULT_BATTLE_MONSTER_TYPE_ID
+        else:
+            monster_type_id = get_monster_type_id_for_group(group_id)
+            monsters = create_battle_monsters(
+                monster_type_id,
+                get_monster_count_for_group(group_id),
+            )
         battle_state = BattleState(
             user_id=packet.user_id,
             battle_user_id=packet.user_id,
@@ -2349,8 +2428,8 @@ class HeroLoginServer:
             group_id=group_id,
             refresh_id=refresh_id,
             monster_type_id=monster_type_id,
-            monster_hp=DEFAULT_BATTLE_MONSTER_HP * monster_count,
-            monsters=create_battle_monsters(monster_type_id, monster_count),
+            monster_hp=sum(monster.hp for monster in monsters),
+            monsters=monsters,
         )
         self.battle_states[packet.user_id] = battle_state
         map_notice = pack_packet(
@@ -3118,6 +3197,7 @@ class HeroLoginServer:
             user_id,
             battle_state.role_action_skill_counts,
         )
+        task_infos = self.update_task_battle_progress(user_id, battle_state.group_id)
 
         response = pack_packet(
             CMD_BATTLE_OVER_DATA_PVE,
@@ -3144,7 +3224,11 @@ class HeroLoginServer:
         response += pack_packet(
             CMD_BATTLE_OVER_NOTICE,
             user_id,
-            body=pack_battle_over_notice(profile, result=BATTLE_RESULT_WIN),
+            body=pack_battle_over_notice(
+                profile,
+                result=BATTLE_RESULT_WIN,
+                task_infos=task_infos,
+            ),
         )
         return response
 
@@ -4665,6 +4749,7 @@ class HeroLoginServer:
     def handle_get_server_buffer(self, packet: Packet) -> bytes:
         task_id = read_uint(packet.body, 0, 0)
         state = self.get_task_state(packet.user_id, task_id)
+        task_buffer = normalize_task_buffer(state.buffer) if state is not None else b""
         body = struct.pack(
             ">IIIIIIIIIII",
             task_id,
@@ -4672,9 +4757,9 @@ class HeroLoginServer:
             0,
             0,
             0,
-            0,
-            0,
-            0,
+            read_task_buffer_monster_id(task_buffer),
+            read_task_buffer_monster_count(task_buffer),
+            read_task_buffer_monster_target_count(task_buffer),
             0,
             0,
             0,
@@ -4724,6 +4809,61 @@ class HeroLoginServer:
         self.apply_task_reward(user_id, state, reward_output_id)
         self.db.save_task(user_id, state)
         return state
+
+    def update_task_battle_progress(
+        self,
+        user_id: int,
+        battle_group_id: int,
+    ) -> Tuple[BattleResultTaskInfo, ...]:
+        conditions = self.task_battle_conditions_by_battle_id.get(battle_group_id, ())
+        if not conditions:
+            return ()
+
+        result_infos: List[BattleResultTaskInfo] = []
+        user_tasks = self.get_task_states(user_id)
+        for condition in conditions:
+            state = user_tasks.get(condition.task_id)
+            if state is None or self.is_task_finished(state):
+                continue
+            if not is_task_battle_condition_active(state, condition):
+                continue
+
+            current_count = read_task_buffer_monster_count(state.buffer)
+            if read_task_buffer_monster_id(state.buffer) != battle_group_id:
+                current_count = 0
+            target_count = min(0xFF, max(1, condition.target_count))
+            monster_count = min(target_count, max(0, current_count) + 1)
+            buffer_data = set_task_buffer_monster_progress(
+                state.buffer,
+                battle_group_id,
+                monster_count,
+                target_count,
+            )
+            self.upsert_task_state(
+                user_id,
+                state.task_id,
+                buffer_data=buffer_data,
+                reward_output_id=1,
+            )
+            result_infos.append(
+                BattleResultTaskInfo(
+                    task_id=condition.task_id,
+                    node_id=condition.node_id,
+                    monster_type_id=battle_group_id,
+                    monster_count=monster_count,
+                    monster_target_count=target_count,
+                )
+            )
+            logging.info(
+                "task battle progress user=%s task_id=%s node_id=%s battle_id=%s count=%s/%s",
+                user_id,
+                condition.task_id,
+                condition.node_id,
+                battle_group_id,
+                monster_count,
+                target_count,
+            )
+        return tuple(result_infos)
 
     def complete_initial_task(self, user_id: int) -> TaskState:
         buffer_data = bytearray(b"\x00" * TASK_BUFFER_LEN)
@@ -4961,14 +5101,25 @@ class HeroLoginServer:
         state: TaskState,
         reward_output_id: int = 1,
     ) -> None:
-        node_id = state.cur_node_id
-        reward = self.claim_task_reward(user_id, state.task_id, node_id, reward_output_id)
-        buffer_node_id = get_task_buffer_finished_node(state.buffer)
-        if reward is None and buffer_node_id != node_id:
-            node_id = buffer_node_id
-            reward = self.claim_task_reward(user_id, state.task_id, node_id, reward_output_id)
-        if reward is None:
+        rewards_by_node: List[Tuple[int, TaskReward]] = []
+        for node_id in get_task_reward_candidate_node_ids(
+            state,
+            self.task_parent_nodes,
+        ):
+            reward = self.claim_task_reward(
+                user_id,
+                state.task_id,
+                node_id,
+                reward_output_id,
+            )
+            if reward is not None:
+                rewards_by_node.append((node_id, reward))
+        if not rewards_by_node:
             return
+        reward_node_ids = tuple(node_id for node_id, _reward in rewards_by_node)
+        reward = merge_claimed_task_rewards(
+            tuple(reward for _node_id, reward in rewards_by_node)
+        )
 
         if reward.role_exp > 0:
             self.apply_role_exp_tree(user_id, reward.role_exp)
@@ -4994,11 +5145,17 @@ class HeroLoginServer:
             self.add_stack_item(user_id, item_id, count)
         for item_id, count in reward.equip_counts:
             self.add_equip_item(user_id, item_id, count)
+        for skill_id, level in reward.role_skill_levels:
+            self.add_task_reward_role_skill(user_id, skill_id, level)
+        for type_id, count in reward.pet_counts:
+            self.add_task_reward_pets(user_id, type_id, count)
+        for honor_id in reward.honor_ids:
+            self.add_task_reward_honor(user_id, honor_id)
         logging.info(
-            "task reward user=%s task_id=%s node_id=%s output=%s exp=%s exp_tree=%s skill_exp=%s xiaomee=%s items=%s equips=%s",
+            "task reward user=%s task_id=%s nodes=%s output=%s exp=%s exp_tree=%s skill_exp=%s xiaomee=%s items=%s equips=%s skills=%s pets=%s honors=%s applications=%s",
             user_id,
             state.task_id,
-            node_id,
+            reward_node_ids,
             reward_output_id,
             reward.role_exp,
             reward.exp_tree,
@@ -5006,6 +5163,10 @@ class HeroLoginServer:
             reward.xiaomee,
             reward.item_counts,
             reward.equip_counts,
+            reward.role_skill_levels,
+            reward.pet_counts,
+            reward.honor_ids,
+            reward.application_flags,
         )
 
     def claim_task_reward(
@@ -5030,30 +5191,7 @@ class HeroLoginServer:
                 reward_parts.append(reward)
         if not reward_parts:
             return None
-
-        item_counts: Dict[int, int] = {}
-        equip_counts: Dict[int, int] = {}
-        role_exp = 0
-        exp_tree = 0
-        skill_tree_exp = 0
-        xiaomee = 0
-        for reward in reward_parts:
-            role_exp += reward.role_exp
-            exp_tree += reward.exp_tree
-            skill_tree_exp += reward.skill_tree_exp
-            xiaomee += reward.xiaomee
-            for item_id, count in reward.item_counts:
-                item_counts[item_id] = item_counts.get(item_id, 0) + count
-            for item_id, count in reward.equip_counts:
-                equip_counts[item_id] = equip_counts.get(item_id, 0) + count
-        return TaskReward(
-            role_exp=role_exp,
-            exp_tree=exp_tree,
-            skill_tree_exp=skill_tree_exp,
-            xiaomee=xiaomee,
-            item_counts=tuple(sorted(item_counts.items())),
-            equip_counts=tuple(sorted(equip_counts.items())),
-        )
+        return merge_claimed_task_rewards(tuple(reward_parts))
 
     def get_item_stacks(self, user_id: int) -> Dict[int, ItemStack]:
         if user_id not in self.item_stacks:
@@ -5087,6 +5225,41 @@ class HeroLoginServer:
         else:
             stack.count += max(1, count)
         self.db.save_item_stack(user_id, stack)
+
+    def add_task_reward_role_skill(self, user_id: int, skill_id: int, level: int) -> None:
+        default_skill = role_study_skills().get(skill_id)
+        reward_level = max(DEFAULT_ROLE_SKILL_LEVEL, int(level))
+        if default_skill is not None:
+            reward_level = max(reward_level, default_skill.level)
+        skill = self.set_role_skill(user_id, skill_id, reward_level)
+        if skill is not None:
+            logging.info(
+                "task reward role skill user=%s skill=%s level=%s",
+                user_id,
+                skill.skill_id,
+                skill.level,
+            )
+
+    def add_task_reward_pets(self, user_id: int, type_id: int, count: int) -> None:
+        pets = self.get_pets(user_id)
+        for _index in range(max(1, count)):
+            pet = create_task_reward_pet(type_id, next_pet_id(pets))
+            pets[pet.pet_id] = pet
+            self.db.save_pet(user_id, pet)
+            logging.info(
+                "task reward pet user=%s pet_id=%s type=%s level=%s skills=%s",
+                user_id,
+                pet.pet_id,
+                pet.type_id,
+                pet.level,
+                tuple(skill.skill_id for skill in pet.skills),
+            )
+
+    def add_task_reward_honor(self, user_id: int, honor_id: int) -> None:
+        if honor_id <= 0:
+            return
+        self.add_user_title(user_id, honor_id)
+        logging.info("task reward honor user=%s honor=%s", user_id, honor_id)
 
     def add_mall_item(self, user_id: int, item_id: int, count: int) -> None:
         if is_mall_equip_item(item_id):
@@ -5733,6 +5906,120 @@ def get_pet_talent_skill_ids() -> Dict[int, Tuple[int, ...]]:
     return _PET_TALENT_SKILL_IDS
 
 
+def pet_factor_to_initial_stat(value: int) -> int:
+    return max(1, int(value)) * 5
+
+
+def get_pet_metadata_map() -> Dict[int, PetMetadata]:
+    global _PET_METADATA
+    if _PET_METADATA is not None:
+        return _PET_METADATA
+
+    metadata: Dict[int, PetMetadata] = {}
+    if os.path.exists(PET_XML_PATH):
+        try:
+            root = ET.parse(PET_XML_PATH).getroot()
+            for pet_node in root.findall(".//Type"):
+                type_id = parse_int_attr(pet_node, ("ID",), 0)
+                if type_id <= 0:
+                    continue
+                name = pet_node.get("Name") or pet_node.get("MonsterName") or "Pet"
+                talent_node = pet_node.find("TalentSkill")
+                talent_skill_ids: Tuple[int, ...] = ()
+                if talent_node is not None:
+                    talent_skill_ids = parse_int_list_attr(talent_node.get("ID", "") or "")
+                metadata[type_id] = PetMetadata(
+                    nick=name,
+                    race=parse_int_attr(pet_node, ("Race",), 1),
+                    physique=pet_factor_to_initial_stat(
+                        parse_int_attr(pet_node, ("PhysiFactor",), 20)
+                    ),
+                    strength=pet_factor_to_initial_stat(
+                        parse_int_attr(pet_node, ("StrenFactor",), 20)
+                    ),
+                    endurance=pet_factor_to_initial_stat(
+                        parse_int_attr(pet_node, ("EndurFactor",), 20)
+                    ),
+                    quick=pet_factor_to_initial_stat(
+                        parse_int_attr(pet_node, ("QuickFactor",), 20)
+                    ),
+                    intelligence=pet_factor_to_initial_stat(
+                        parse_int_attr(pet_node, ("IntelFactor",), 20)
+                    ),
+                    earth=parse_int_attr(pet_node, ("Earth",), 0),
+                    water=parse_int_attr(pet_node, ("Water",), 0),
+                    fire=parse_int_attr(pet_node, ("Fire",), 0),
+                    wind=parse_int_attr(pet_node, ("Wind",), 0),
+                    grow_value=parse_int_attr(
+                        pet_node,
+                        ("GrowValue", "Grow"),
+                        DEFAULT_TASK_REWARD_PET_GROW_VALUE,
+                    ),
+                    talent_skill_ids=talent_skill_ids,
+                )
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load pet metadata %s: %s", PET_XML_PATH, exc)
+
+    _PET_METADATA = metadata
+    return _PET_METADATA
+
+
+def get_pet_metadata(type_id: int) -> PetMetadata:
+    return get_pet_metadata_map().get(
+        type_id,
+        PetMetadata(
+            nick="Pet",
+            race=1,
+            physique=100,
+            strength=100,
+            endurance=100,
+            quick=100,
+            intelligence=100,
+            earth=0,
+            water=0,
+            fire=0,
+            wind=0,
+            grow_value=DEFAULT_TASK_REWARD_PET_GROW_VALUE,
+        ),
+    )
+
+
+def create_task_reward_pet(
+    type_id: int,
+    pet_id: int,
+    level: int = DEFAULT_TASK_REWARD_PET_LEVEL,
+) -> PetInfo:
+    metadata = get_pet_metadata(type_id)
+    level = max(1, min(PET_MAX_LEVEL, int(level)))
+    skills = tuple(
+        PetSkill(skill_id=skill_id, level=1, experience=1)
+        for skill_id in metadata.talent_skill_ids[:DEFAULT_TASK_REWARD_PET_TALENT_SKILL_COUNT]
+    )
+    pet = PetInfo(
+        pet_id=pet_id,
+        type_id=type_id,
+        race=metadata.race,
+        nick=metadata.nick,
+        level=level,
+        status=PET_STATUS_DEPOT,
+        physique=metadata.physique,
+        strength=metadata.strength,
+        endurance=metadata.endurance,
+        quick=metadata.quick,
+        intelligence=metadata.intelligence,
+        attr_point_remain=total_pet_attr_points_for_level(level),
+        earth=metadata.earth,
+        water=metadata.water,
+        fire=metadata.fire,
+        wind=metadata.wind,
+        grow_value=metadata.grow_value,
+        skills=skills,
+    )
+    refresh_pet_derived_stats(pet)
+    normalize_pet_attr_point_pool(pet)
+    return pet
+
+
 def is_pet_talent_skill(pet: PetInfo, skill_id: int) -> bool:
     return skill_id in get_pet_talent_skill_ids().get(pet.type_id, ())
 
@@ -6179,6 +6466,82 @@ def get_task_buffer_finished_node(buffer_data: bytes) -> int:
     return buffer_data[0] if buffer_data else 0
 
 
+def get_task_buffer_step_ids(buffer_data: bytes) -> Set[int]:
+    buffer_data = normalize_task_buffer(buffer_data)
+    return {
+        step_id
+        for step_id in buffer_data[1 : 1 + TASK_BUFFER_MAX_STEPS]
+        if step_id > 0
+    }
+
+
+def get_task_reward_candidate_node_ids(
+    state: TaskState,
+    parent_nodes_by_task: TaskParentNodeMap,
+) -> Tuple[int, ...]:
+    candidates: List[int] = []
+
+    def add_node(node_id: int) -> None:
+        if node_id > 0 and node_id not in candidates:
+            candidates.append(node_id)
+
+    add_node(state.cur_node_id)
+    add_node(get_task_buffer_finished_node(state.buffer))
+    for step_id in sorted(get_task_buffer_step_ids(state.buffer)):
+        add_node(step_id)
+
+    parent_nodes = parent_nodes_by_task.get(state.task_id, {})
+    index = 0
+    while index < len(candidates):
+        for parent_id in parent_nodes.get(candidates[index], ()):
+            add_node(parent_id)
+        index += 1
+
+    return tuple(candidates)
+
+
+def read_task_buffer_monster_id(buffer_data: bytes) -> int:
+    buffer_data = normalize_task_buffer(buffer_data)
+    offset = TASK_BUFFER_MONSTER_ID_OFFSET
+    if offset + 4 > len(buffer_data):
+        return 0
+    return struct.unpack(">I", buffer_data[offset : offset + 4])[0]
+
+
+def read_task_buffer_monster_count(buffer_data: bytes) -> int:
+    buffer_data = normalize_task_buffer(buffer_data)
+    if TASK_BUFFER_MONSTER_COUNT_OFFSET >= len(buffer_data):
+        return 0
+    return buffer_data[TASK_BUFFER_MONSTER_COUNT_OFFSET]
+
+
+def read_task_buffer_monster_target_count(buffer_data: bytes) -> int:
+    buffer_data = normalize_task_buffer(buffer_data)
+    if TASK_BUFFER_MONSTER_TARGET_COUNT_OFFSET >= len(buffer_data):
+        return 0
+    return buffer_data[TASK_BUFFER_MONSTER_TARGET_COUNT_OFFSET]
+
+
+def set_task_buffer_monster_progress(
+    buffer_data: bytes,
+    monster_id: int,
+    monster_count: int,
+    monster_target_count: int,
+) -> bytes:
+    buffer_bytes = bytearray(normalize_task_buffer(buffer_data))
+    struct.pack_into(
+        ">I",
+        buffer_bytes,
+        TASK_BUFFER_MONSTER_ID_OFFSET,
+        protocol_uint(monster_id),
+    )
+    buffer_bytes[TASK_BUFFER_MONSTER_COUNT_OFFSET] = protocol_ubyte(monster_count)
+    buffer_bytes[TASK_BUFFER_MONSTER_TARGET_COUNT_OFFSET] = protocol_ubyte(
+        monster_target_count
+    )
+    return bytes(buffer_bytes)
+
+
 def read_int_attr(element: ET.Element, name: str, default: int = 0) -> int:
     value = element.get(name)
     if value is None or value == "":
@@ -6187,6 +6550,166 @@ def read_int_attr(element: ET.Element, name: str, default: int = 0) -> int:
         return int(value)
     except ValueError:
         return default
+
+
+def parse_parent_node_ids(value: str) -> Tuple[int, ...]:
+    parent_ids: List[int] = []
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parent_ids.append(int(part))
+        except ValueError:
+            continue
+    return tuple(parent_ids)
+
+
+def load_task_battle_conditions(
+    task_dir: str = TASK_XML_DIR,
+) -> Dict[int, Tuple[TaskBattleCondition, ...]]:
+    conditions_by_battle_id: Dict[int, List[TaskBattleCondition]] = {}
+    if not os.path.isdir(task_dir):
+        logging.warning("task xml dir missing %s", task_dir)
+        return {}
+
+    for filename in sorted(os.listdir(task_dir)):
+        if not filename.lower().endswith(".xml") or filename == "sample.xml":
+            continue
+        path = os.path.join(task_dir, filename)
+        try:
+            root = ET.parse(path).getroot()
+        except Exception as exc:
+            logging.debug("skip malformed task xml %s: %s", path, exc)
+            continue
+
+        task_id = read_int_attr(root, "ID")
+        if task_id <= 0:
+            continue
+        for step in root.findall(".//Step"):
+            node_id = read_int_attr(step, "ID")
+            if node_id <= 0:
+                continue
+            parent_node_ids = parse_parent_node_ids(step.get("ParentList", ""))
+            for battle in step.findall("./Condition/Battle"):
+                battle_id = read_int_attr(battle, "ID")
+                target_count = max(1, read_int_attr(battle, "Count", 1))
+                if battle_id <= 0:
+                    continue
+                conditions_by_battle_id.setdefault(battle_id, []).append(
+                    TaskBattleCondition(
+                        task_id=task_id,
+                        node_id=node_id,
+                        parent_node_ids=parent_node_ids,
+                        battle_id=battle_id,
+                        target_count=target_count,
+                    )
+                )
+
+    logging.info(
+        "loaded task battle conditions for %s battle ids",
+        len(conditions_by_battle_id),
+    )
+    return {
+        battle_id: tuple(conditions)
+        for battle_id, conditions in conditions_by_battle_id.items()
+    }
+
+
+def load_task_parent_nodes(task_dir: str = TASK_XML_DIR) -> TaskParentNodeMap:
+    parent_nodes_by_task: TaskParentNodeMap = {}
+    if not os.path.isdir(task_dir):
+        logging.warning("task xml dir missing %s", task_dir)
+        return parent_nodes_by_task
+
+    for filename in sorted(os.listdir(task_dir)):
+        if not filename.lower().endswith(".xml") or filename == "sample.xml":
+            continue
+        path = os.path.join(task_dir, filename)
+        try:
+            root = ET.parse(path).getroot()
+        except Exception as exc:
+            logging.debug("skip malformed task xml %s: %s", path, exc)
+            continue
+
+        task_id = read_int_attr(root, "ID")
+        if task_id <= 0:
+            continue
+        parent_nodes: Dict[int, Tuple[int, ...]] = {}
+        for step in root.findall(".//Step"):
+            node_id = read_int_attr(step, "ID")
+            if node_id <= 0:
+                continue
+            parent_node_ids = tuple(
+                parent_id
+                for parent_id in parse_parent_node_ids(step.get("ParentList", ""))
+                if parent_id > 0
+            )
+            if parent_node_ids:
+                parent_nodes[node_id] = parent_node_ids
+        if parent_nodes:
+            parent_nodes_by_task[task_id] = parent_nodes
+
+    logging.info("loaded task parent nodes for %s tasks", len(parent_nodes_by_task))
+    return parent_nodes_by_task
+
+
+def is_task_battle_condition_active(
+    state: TaskState,
+    condition: TaskBattleCondition,
+) -> bool:
+    if state.cur_node_id == condition.node_id:
+        return True
+    if condition.node_id in get_task_buffer_step_ids(state.buffer):
+        return True
+    finished_node_id = get_task_buffer_finished_node(state.buffer)
+    if not condition.parent_node_ids:
+        return False
+    if state.cur_node_id in condition.parent_node_ids:
+        return True
+    if finished_node_id in condition.parent_node_ids:
+        return True
+    return 0 in condition.parent_node_ids and state.cur_node_id == 0
+
+
+def merge_claimed_task_rewards(reward_parts: Tuple[TaskReward, ...]) -> TaskReward:
+    item_counts: Dict[int, int] = {}
+    equip_counts: Dict[int, int] = {}
+    pet_counts: Dict[int, int] = {}
+    role_skill_levels: Dict[int, int] = {}
+    honor_ids: Set[int] = set()
+    application_flags = 0
+    role_exp = 0
+    exp_tree = 0
+    skill_tree_exp = 0
+    xiaomee = 0
+    for reward in reward_parts:
+        role_exp += reward.role_exp
+        exp_tree += reward.exp_tree
+        skill_tree_exp += reward.skill_tree_exp
+        xiaomee += reward.xiaomee
+        for item_id, count in reward.item_counts:
+            item_counts[item_id] = item_counts.get(item_id, 0) + count
+        for item_id, count in reward.equip_counts:
+            equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+        for type_id, count in reward.pet_counts:
+            pet_counts[type_id] = pet_counts.get(type_id, 0) + count
+        for skill_id, level in reward.role_skill_levels:
+            role_skill_levels[skill_id] = max(role_skill_levels.get(skill_id, 0), level)
+        honor_ids.update(reward.honor_ids)
+        application_flags |= reward.application_flags
+    return TaskReward(
+        role_exp=role_exp,
+        exp_tree=exp_tree,
+        skill_tree_exp=skill_tree_exp,
+        xiaomee=xiaomee,
+        item_counts=tuple(sorted(item_counts.items())),
+        equip_counts=tuple(sorted(equip_counts.items())),
+        pet_counts=tuple(sorted(pet_counts.items())),
+        role_skill_levels=tuple(sorted(role_skill_levels.items())),
+        honor_ids=tuple(sorted(honor_ids)),
+        application_flags=application_flags,
+    )
 
 
 def merge_task_rewards(
@@ -6203,6 +6726,10 @@ def merge_task_rewards(
         and reward.xiaomee <= 0
         and not reward.item_counts
         and not reward.equip_counts
+        and not reward.pet_counts
+        and not reward.role_skill_levels
+        and not reward.honor_ids
+        and reward.application_flags <= 0
     ):
         return
     current = rewards.get((task_id, node_id, output_id))
@@ -6215,6 +6742,14 @@ def merge_task_rewards(
     equip_counts: Dict[int, int] = {}
     for item_id, count in current.equip_counts + reward.equip_counts:
         equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+    pet_counts: Dict[int, int] = {}
+    for type_id, count in current.pet_counts + reward.pet_counts:
+        pet_counts[type_id] = pet_counts.get(type_id, 0) + count
+    role_skill_levels: Dict[int, int] = {}
+    for skill_id, level in current.role_skill_levels + reward.role_skill_levels:
+        role_skill_levels[skill_id] = max(role_skill_levels.get(skill_id, 0), level)
+    honor_ids = set(current.honor_ids)
+    honor_ids.update(reward.honor_ids)
     rewards[(task_id, node_id, output_id)] = TaskReward(
         role_exp=current.role_exp + reward.role_exp,
         exp_tree=current.exp_tree + reward.exp_tree,
@@ -6222,6 +6757,10 @@ def merge_task_rewards(
         xiaomee=current.xiaomee + reward.xiaomee,
         item_counts=tuple(sorted(item_counts.items())),
         equip_counts=tuple(sorted(equip_counts.items())),
+        pet_counts=tuple(sorted(pet_counts.items())),
+        role_skill_levels=tuple(sorted(role_skill_levels.items())),
+        honor_ids=tuple(sorted(honor_ids)),
+        application_flags=current.application_flags | reward.application_flags,
     )
 
 
@@ -6253,11 +6792,20 @@ def load_task_rewards(
                 xiaomee = 0
                 item_counts: Dict[int, int] = {}
                 equip_counts: Dict[int, int] = {}
+                pet_counts: Dict[int, int] = {}
+                role_skill_levels: Dict[int, int] = {}
+                honor_ids: Set[int] = set()
+                application_flags = 0
                 for item in out_item.findall("Item"):
                     out_type = read_int_attr(item, "OutType")
                     item_id = read_int_attr(item, "ItemId")
                     count = max(0, read_int_attr(item, "Count", 1))
-                    if item_id <= 0 or count <= 0:
+                    if count <= 0:
+                        continue
+                    if out_type == TASK_OUTPUT_TYPE_APPLICATION:
+                        application_flags |= count
+                        continue
+                    if item_id <= 0:
                         continue
                     if out_type == TASK_OUTPUT_TYPE_PERSON_PROPERTY:
                         if item_id == TASK_PERSON_PROP_EXP_UNASSIGN:
@@ -6272,6 +6820,15 @@ def load_task_rewards(
                         item_counts[item_id] = item_counts.get(item_id, 0) + count
                     elif out_type == TASK_OUTPUT_TYPE_EQUIP:
                         equip_counts[item_id] = equip_counts.get(item_id, 0) + count
+                    elif out_type == TASK_OUTPUT_TYPE_PET:
+                        pet_counts[item_id] = pet_counts.get(item_id, 0) + count
+                    elif out_type == TASK_OUTPUT_TYPE_ROLE_SKILL:
+                        role_skill_levels[item_id] = max(
+                            role_skill_levels.get(item_id, 0),
+                            count,
+                        )
+                    elif out_type == TASK_OUTPUT_TYPE_HONOR:
+                        honor_ids.add(item_id)
                 merge_task_rewards(
                     rewards,
                     task_id,
@@ -6284,6 +6841,10 @@ def load_task_rewards(
                         xiaomee=xiaomee,
                         item_counts=tuple(sorted(item_counts.items())),
                         equip_counts=tuple(sorted(equip_counts.items())),
+                        pet_counts=tuple(sorted(pet_counts.items())),
+                        role_skill_levels=tuple(sorted(role_skill_levels.items())),
+                        honor_ids=tuple(sorted(honor_ids)),
+                        application_flags=application_flags,
                     ),
                 )
 
@@ -6464,6 +7025,13 @@ def next_item_grid_id(stacks: Dict[int, ItemStack]) -> int:
     return grid_id
 
 
+def next_pet_id(pets: Dict[int, PetInfo]) -> int:
+    pet_id = 1
+    while pet_id in pets:
+        pet_id += 1
+    return pet_id
+
+
 def is_mall_equip_item(item_id: int) -> bool:
     return 80000 <= item_id < 200000
 
@@ -6474,6 +7042,7 @@ _EQUIP_STATS: Optional[Dict[int, Dict[int, EquipStats]]] = None
 _EQUIP_PARTS: Optional[Dict[int, int]] = None
 _PROFESSION_INITIAL_CLOTHES: Optional[Dict[int, Tuple[int, ...]]] = None
 _TITLE_STATS: Optional[Dict[int, TitleStats]] = None
+_PET_METADATA: Optional[Dict[int, PetMetadata]] = None
 _PET_STYLE_IDS: Optional[Dict[int, int]] = None
 _PET_TALENT_SKILL_IDS: Optional[Dict[int, Tuple[int, ...]]] = None
 _ROLE_STUDY_SKILLS: Optional[Dict[int, RoleSkill]] = None
@@ -6482,6 +7051,7 @@ _BATTLE_ACTION_METADATA: Optional[Dict[int, BattleActionMetadata]] = None
 _MAP_MONSTER_SPAWNS: Optional[Dict[int, Tuple[MapMonsterSpawn, ...]]] = None
 _MONSTER_TYPE_BY_GROUP: Optional[Dict[int, int]] = None
 _MONSTER_COUNT_BY_GROUP: Optional[Dict[int, int]] = None
+_BEAST_GROUP_MONSTERS: Optional[Dict[Tuple[int, int], Tuple[BeastGroupMonster, ...]]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
@@ -6627,6 +7197,72 @@ def get_map_monster_spawn_map() -> Dict[int, Tuple[MapMonsterSpawn, ...]]:
     return _MAP_MONSTER_SPAWNS
 
 
+def get_beast_group_monsters(map_id: int, group_id: int) -> Tuple[BeastGroupMonster, ...]:
+    return get_beast_group_monster_map().get((map_id, group_id), ())
+
+
+def get_beast_group_monster_map() -> Dict[Tuple[int, int], Tuple[BeastGroupMonster, ...]]:
+    global _BEAST_GROUP_MONSTERS
+    if _BEAST_GROUP_MONSTERS is not None:
+        return _BEAST_GROUP_MONSTERS
+
+    groups: Dict[Tuple[int, int], Tuple[BeastGroupMonster, ...]] = {}
+    if os.path.exists(BEAST_GROUP_XML_PATH):
+        try:
+            root = ET.parse(BEAST_GROUP_XML_PATH).getroot()
+            for group_node in root.findall("Grp"):
+                group_id = parse_int_attr(group_node, ("ID",), 0)
+                if group_id <= 0:
+                    continue
+                map_ids = parse_beast_group_map_ids(group_node.get("MapID", "") or "")
+                monsters = parse_beast_group_monster_nodes(group_node)
+                for current_map_id in map_ids:
+                    groups[(current_map_id, group_id)] = monsters
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load beast group xml %s: %s", BEAST_GROUP_XML_PATH, exc)
+
+    _BEAST_GROUP_MONSTERS = groups
+    return _BEAST_GROUP_MONSTERS
+
+
+def parse_beast_group_map_ids(value: str) -> Tuple[int, ...]:
+    map_ids = parse_int_list_attr(value)
+    return map_ids or (0,)
+
+
+def parse_beast_group_monster_nodes(group_node: ET.Element) -> Tuple[BeastGroupMonster, ...]:
+    monsters: List[BeastGroupMonster] = []
+    used_positions: set = set()
+    for type_node in group_node.findall("Type"):
+        raw_type_id = parse_int_attr(type_node, ("ID", "TypeID"), 0)
+        type_id = normalize_beast_group_type_id(raw_type_id)
+        if type_id <= 0:
+            continue
+        positions = parse_int_list_attr(type_node.get("Position", "") or "")
+        pos_idx = choose_beast_group_position(positions, used_positions)
+        used_positions.add(pos_idx)
+        monsters.append(BeastGroupMonster(type_id=type_id, pos_idx=pos_idx))
+    return tuple(monsters)
+
+
+def normalize_beast_group_type_id(type_id: int) -> int:
+    if type_id >= 100000:
+        normalized = type_id % 100000
+        if normalized > 0:
+            return normalized
+    return type_id
+
+
+def choose_beast_group_position(positions: Tuple[int, ...], used_positions: set) -> int:
+    for pos_idx in positions:
+        if pos_idx in BATTLE_OPPONENT_POSITIONS and pos_idx not in used_positions:
+            return pos_idx
+    for pos_idx in BATTLE_OPPONENT_POSITIONS:
+        if pos_idx not in used_positions:
+            return pos_idx
+    return BATTLE_POS_FRONT_CENTER
+
+
 def get_monster_type_by_group() -> Dict[int, int]:
     global _MONSTER_TYPE_BY_GROUP
     if _MONSTER_TYPE_BY_GROUP is None:
@@ -6650,6 +7286,22 @@ def create_battle_monsters(type_id: int, count: int) -> List[BattleMonsterState]
                 pet_id=type_id if idx == 0 else type_id + idx * 100000,
                 type_id=type_id,
                 pos_idx=pos_idx,
+                hp=DEFAULT_BATTLE_MONSTER_HP,
+            )
+        )
+    return monsters
+
+
+def create_battle_monsters_from_beast_group(
+    group_monsters: Tuple[BeastGroupMonster, ...],
+) -> List[BattleMonsterState]:
+    monsters: List[BattleMonsterState] = []
+    for idx, group_monster in enumerate(group_monsters[:len(BATTLE_OPPONENT_POSITIONS)]):
+        monsters.append(
+            BattleMonsterState(
+                pet_id=group_monster.type_id + idx * 100000,
+                type_id=group_monster.type_id,
+                pos_idx=group_monster.pos_idx,
                 hp=DEFAULT_BATTLE_MONSTER_HP,
             )
         )
@@ -7585,20 +8237,38 @@ def pack_battle_result_role_rewards(
     return body
 
 
+def pack_battle_result_task_info(info: BattleResultTaskInfo) -> bytes:
+    return struct.pack(
+        ">IIIHHHHH",
+        protocol_uint(info.task_id),
+        protocol_uint(info.node_id),
+        protocol_uint(info.monster_type_id),
+        protocol_ushort(info.monster_count),
+        protocol_ushort(info.monster_target_count),
+        protocol_ushort(info.opponent_count),
+        protocol_ushort(info.opponent_target_count),
+        protocol_ushort(info.target_skill_used_times),
+    )
+
+
 def pack_battle_over_notice(
     profile: RoleProfile,
     result: int = BATTLE_RESULT_WIN,
     flag: int = 0,
+    task_infos: Tuple[BattleResultTaskInfo, ...] = (),
 ) -> bytes:
+    body = struct.pack(
+        ">IIIII",
+        BATTLE_TYPE_PVE,
+        protocol_uint(result, BATTLE_RESULT_WIN),
+        protocol_uint(flag),
+        0,
+        protocol_uint(len(task_infos)),
+    )
+    for task_info in task_infos:
+        body += pack_battle_result_task_info(task_info)
     return (
-        struct.pack(
-            ">IIIII",
-            BATTLE_TYPE_PVE,
-            protocol_uint(result, BATTLE_RESULT_WIN),
-            protocol_uint(flag),
-            0,
-            0,
-        )
+        body
         + struct.pack(">IiIiIii", 0, 0, 0, 0, 0, 0, 0)
         + struct.pack(">II", protocol_uint(profile.auto_hp), protocol_uint(profile.auto_mp))
     )
