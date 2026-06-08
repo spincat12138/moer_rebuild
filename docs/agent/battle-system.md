@@ -326,7 +326,7 @@ python -m py_compile server.py
 - 收到服务端 `1311 BATTLE_ROUND_SYNC_INFO_RETURN`。
 - 收到客户端本地 `BattleActionManager.EVENT_ROUND_PLAY_DONE`。
 
-`EVENT_ROUND_PLAY_DONE` 是 Flash 客户端内部事件，默认不会上报服务端。因此服务端无法精确知道动画是否真正播放完，只能通过延迟发送 `1311` 配合客户端 UI 门闩来控制下一轮选择时机。
+`EVENT_ROUND_PLAY_DONE` 是 Flash 客户端内部事件，默认不会上报服务端。因此服务端无法精确知道动画是否真正播放完；客户端需要在收到该事件后继续确认本地视觉表现已经空闲，再开放下一轮选择。
 
 ### 服务端等待逻辑
 
@@ -368,12 +368,14 @@ delay = max(4.5, min(delay, 15.0))
 
 ```text
 src/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as
+src/battle_module_as3/scripts/com/mole2/module/battle/model/AvatarModel.as
 ```
 
 反编译工作源码：
 
 ```text
 decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as
+decompiled/battle_module_as3/scripts/com/mole2/module/battle/model/AvatarModel.as
 ```
 
 运行 SWF：
@@ -383,19 +385,15 @@ module/com/mole2/module/battle/battle.swf
 module/com/mole2/module/app/battle/battle.swf
 ```
 
-相关常量：
+客户端现在使用播放状态门闩，不再使用固定 `800ms + 1000ms` 兜底：
 
-```actionscript
-private static const ROUND_PLAY_DONE_DELAY_MS:uint = 800;
-private static const BEGIN_USER_OPERATION_DELAY_MS:uint = 1000;
-```
+1. `BattleManager.onRoundPlayDone` 只记录 `_waitingRoundPlayDoneSignal`，不立即让 `_dataBackCount` 加一。
+2. `BattleManager.roundPlayDone` 在非结算回合只记录 `_waitingBeginUserOperation`，不立即调用 `BattleUIManager.beginUserOperation()`。
+3. `BattleManager.checkBattlePresentationDone` 挂在 `BattleLevelManager.fighterLevel` 的 `ENTER_FRAME` 上，持续检查 `BattleActionManager.isPlaying` 和所有 avatar 的 `battlePresentationBusy`。
+4. `AvatarModel.battlePresentationBusy` 会覆盖 TweenLite 位移、飞行物弹道、播放中的特效 MovieClip 和特殊技能列表。
+5. 只有播放队列与所有 avatar 视觉表现都空闲后，客户端才接收本地回合播放完成信号并开放下一轮技能选择。
 
-客户端现在有两层门闩：
-
-1. `onRoundPlayDone` 不再直接让 `_dataBackCount` 加一，而是先等待 `800ms`，再复查 `BattleActionManager.isPlaying`。
-2. `roundPlayDone` 在非结算回合不直接调用 `BattleUIManager.beginUserOperation()`，而是再等待 `1000ms`，并再次复查 `BattleActionManager.isPlaying`。
-
-这样即使客户端播放完成事件略早于视觉收招、走回或残留特效，也不会立刻开放下一轮技能选择。
+这样客户端等待依据来自实际播放状态，而不是按固定毫秒数猜测动画时长。
 
 ### 更新 SWF 流程
 
@@ -410,6 +408,9 @@ decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManag
 ```powershell
 Copy-Item -LiteralPath 'decompiled\battle_module_as3\scripts\com\mole2\module\battle\manager\BattleManager.as' `
   -Destination 'src\battle_module_as3\scripts\com\mole2\module\battle\manager\BattleManager.as' -Force
+
+Copy-Item -LiteralPath 'decompiled\battle_module_as3\scripts\com\mole2\module\battle\model\AvatarModel.as' `
+  -Destination 'src\battle_module_as3\scripts\com\mole2\module\battle\model\AvatarModel.as' -Force
 ```
 
 3. 使用 FFDEC 导入两个 SWF：
@@ -426,7 +427,7 @@ tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
   decompiled\battle_module_as3\scripts
 ```
 
-4. 反编译测试 SWF 并确认常量存在：
+4. 反编译测试 SWF 并确认固定延时常量已不存在、新门闩逻辑存在：
 
 ```powershell
 tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\battle-test-export `
@@ -436,6 +437,7 @@ tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\app-battle-test-exp
   module\com\mole2\module\app\battle\battle.codex-test.swf
 
 rg -n "ROUND_PLAY_DONE_DELAY_MS|BEGIN_USER_OPERATION_DELAY_MS" tmp
+rg -n "battlePresentationBusy|checkBattlePresentationDone|beginBattleMotion|beginFlyObject" tmp
 ```
 
 5. 覆盖正式 SWF 前，在各自目录创建 `backup/` 并保存原文件。
@@ -446,4 +448,4 @@ rg -n "ROUND_PLAY_DONE_DELAY_MS|BEGIN_USER_OPERATION_DELAY_MS" tmp
 
 - 服务端仍不能直接接收客户端动作播放完成事件。
 - 最精确方案是新增客户端 ACK 协议：客户端在 `EVENT_ROUND_PLAY_DONE` 且视觉表现确认结束后上报服务端，服务端收到 ACK 再发 `1311`。
-- 当前方案是兼容性更好的本地门闩方案，避免新增协议和客户端网络层改动。
+- 当前方案是兼容性更好的本地播放状态门闩方案，避免新增协议和客户端网络层改动。

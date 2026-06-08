@@ -35,8 +35,6 @@ package com.mole2.module.battle.manager
    import com.mole2.module.battle.type.avatar.AvatarType;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.events.TimerEvent;
-   import flash.utils.Timer;
    
    public class BattleManager
    {
@@ -67,13 +65,9 @@ package com.mole2.module.battle.manager
       
       private static var _dataBackCount:uint = 0;
 
-      private static var _roundPlayDoneDelayTimer:Timer;
+      private static var _waitingRoundPlayDoneSignal:Boolean = false;
 
-      private static var _beginUserOperationDelayTimer:Timer;
-
-      private static const ROUND_PLAY_DONE_DELAY_MS:uint = 800;
-
-      private static const BEGIN_USER_OPERATION_DELAY_MS:uint = 1000;
+      private static var _waitingBeginUserOperation:Boolean = false;
       
       public function BattleManager()
       {
@@ -143,8 +137,7 @@ package com.mole2.module.battle.manager
             _battleResultInfo = null;
             _actionQueue = null;
             _nextRoundSkipActionQueue = null;
-            clearRoundPlayDoneDelayTimer();
-            clearBeginUserOperationDelayTimer();
+            clearBattlePresentationWait();
             _isUseCapture = false;
             _active = false;
          }
@@ -691,32 +684,37 @@ package com.mole2.module.battle.manager
       
       private static function onRoundPlayDone(e:Event) : void
       {
-         delayRoundPlayDoneSignal();
+         _waitingRoundPlayDoneSignal = true;
+         checkBattlePresentationDone();
       }
 
-      private static function delayRoundPlayDoneSignal() : void
-      {
-         if(_roundPlayDoneDelayTimer == null)
-         {
-            _roundPlayDoneDelayTimer = new Timer(ROUND_PLAY_DONE_DELAY_MS,1);
-            _roundPlayDoneDelayTimer.addEventListener(TimerEvent.TIMER_COMPLETE,onRoundPlayDoneDelayComplete);
-         }
-         _roundPlayDoneDelayTimer.reset();
-         _roundPlayDoneDelayTimer.start();
-      }
-
-      private static function onRoundPlayDoneDelayComplete(e:TimerEvent) : void
+      private static function checkBattlePresentationDone(e:Event = null) : void
       {
          if(!_active)
          {
+            clearBattlePresentationWait();
             return;
          }
-         if(BattleActionManager.isPlaying)
+         if(hasPendingBattlePresentation())
          {
-            delayRoundPlayDoneSignal();
+            addBattlePresentationWait();
             return;
          }
-         acceptRoundPlayDoneSignal();
+         removeBattlePresentationWait();
+         if(_waitingRoundPlayDoneSignal)
+         {
+            _waitingRoundPlayDoneSignal = false;
+            acceptRoundPlayDoneSignal();
+         }
+         if(_waitingBeginUserOperation && !_battleIsOver)
+         {
+            _waitingBeginUserOperation = false;
+            BattleUIManager.beginUserOperation();
+            if(BattleProgressManager.isWatchMode)
+            {
+               BattleUIManager.setBattleWatchWaitPanelVisible(true);
+            }
+         }
       }
 
       private static function acceptRoundPlayDoneSignal() : void
@@ -735,53 +733,49 @@ package com.mole2.module.battle.manager
          }
       }
 
-      private static function clearRoundPlayDoneDelayTimer() : void
+      private static function hasPendingBattlePresentation() : Boolean
       {
-         if(_roundPlayDoneDelayTimer != null)
-         {
-            _roundPlayDoneDelayTimer.stop();
-            _roundPlayDoneDelayTimer.removeEventListener(TimerEvent.TIMER_COMPLETE,onRoundPlayDoneDelayComplete);
-            _roundPlayDoneDelayTimer = null;
-         }
-      }
-
-      private static function delayBeginUserOperation() : void
-      {
-         if(_beginUserOperationDelayTimer == null)
-         {
-            _beginUserOperationDelayTimer = new Timer(BEGIN_USER_OPERATION_DELAY_MS,1);
-            _beginUserOperationDelayTimer.addEventListener(TimerEvent.TIMER_COMPLETE,onBeginUserOperationDelayComplete);
-         }
-         _beginUserOperationDelayTimer.reset();
-         _beginUserOperationDelayTimer.start();
-      }
-
-      private static function onBeginUserOperationDelayComplete(e:TimerEvent) : void
-      {
-         if(!_active || _battleIsOver)
-         {
-            return;
-         }
+         var avatar:AvatarModel = null;
          if(BattleActionManager.isPlaying)
          {
-            delayBeginUserOperation();
-            return;
+            return true;
          }
-         BattleUIManager.beginUserOperation();
-         if(BattleProgressManager.isWatchMode)
+         if(BattleAvatarManager.avatarMap == null)
          {
-            BattleUIManager.setBattleWatchWaitPanelVisible(true);
+            return false;
+         }
+         for each(avatar in BattleAvatarManager.avatarMap.getValues())
+         {
+            if(Boolean(avatar) && avatar.battlePresentationBusy)
+            {
+               return true;
+            }
+         }
+         return false;
+      }
+
+      private static function addBattlePresentationWait() : void
+      {
+         if(Boolean(BattleLevelManager.fighterLevel))
+         {
+            BattleLevelManager.fighterLevel.removeEventListener(Event.ENTER_FRAME,checkBattlePresentationDone);
+            BattleLevelManager.fighterLevel.addEventListener(Event.ENTER_FRAME,checkBattlePresentationDone);
          }
       }
 
-      private static function clearBeginUserOperationDelayTimer() : void
+      private static function removeBattlePresentationWait() : void
       {
-         if(_beginUserOperationDelayTimer != null)
+         if(Boolean(BattleLevelManager.fighterLevel))
          {
-            _beginUserOperationDelayTimer.stop();
-            _beginUserOperationDelayTimer.removeEventListener(TimerEvent.TIMER_COMPLETE,onBeginUserOperationDelayComplete);
-            _beginUserOperationDelayTimer = null;
+            BattleLevelManager.fighterLevel.removeEventListener(Event.ENTER_FRAME,checkBattlePresentationDone);
          }
+      }
+
+      private static function clearBattlePresentationWait() : void
+      {
+         removeBattlePresentationWait();
+         _waitingRoundPlayDoneSignal = false;
+         _waitingBeginUserOperation = false;
       }
       
       private static function roundPlayDone() : void
@@ -826,7 +820,8 @@ package com.mole2.module.battle.manager
          }
          else
          {
-            delayBeginUserOperation();
+            _waitingBeginUserOperation = true;
+            checkBattlePresentationDone();
          }
       }
       

@@ -22,7 +22,7 @@ python server.py --host 0.0.0.0 --port 8989 --game-ip 127.0.0.1 --game-port 8989
 - `res/`：客户端配置和资源。
 - `dll/`：客户端核心 SWF。
 - `decompiled/`：反编译输出，用于协议和客户端逻辑定位，不提交。
-- `src/`：手工维护或备份的客户端源码。当前战斗等待逻辑源码备份在 `src/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as`。
+- `src/`：手工维护或备份的客户端源码。当前战斗等待逻辑源码备份在 `src/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as` 和 `src/battle_module_as3/scripts/com/mole2/module/battle/model/AvatarModel.as`。
 - `docs/`：项目文档和 agent 专项文档。
 - `tools/`：FFDEC、Flex SDK 等本地逆向/编译工具，不提交。
 - `backup/` 或模块目录下的 `backup/`：本地备份目录，不提交。
@@ -48,4 +48,3 @@ python -m py_compile server.py
 - FFDEC `-importScript` 能成功导入目标 SWF。
 - 重新导出的脚本中包含预期常量或逻辑。
 - 覆盖 SWF 前已在同目录 `backup/` 备份原文件。
-
