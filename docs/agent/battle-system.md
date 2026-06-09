@@ -120,10 +120,9 @@ DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS
 
 - `monsters: List[BattleMonsterState]`：当前战斗内所有怪物。
 - `monster_hp`：兼容旧逻辑的总血量或汇总血量。
-- `round_actions`：当前回合人物/宠物已提交动作。
-- `acted_pet_ids`：本轮已提交动作的出手者。
+- `round_actions`：当前回合人物/宠物已提交动作，是回合就绪、重复提交替换和出手顺序的事实来源；人物无主战宠时允许 `petID=0` 提交两次。
 - `defending_pet_ids`：本轮按速度轮到后进入防御的己方 petID，人物使用 `0`。
-- `role_action_skill_ids`：胜利后需要加技能经验的人物技能。
+- `role_action_skill_counts`：胜利后需要加技能经验的人物技能次数；人物无主战宠的双动作中每回合最多一次技能计数。
 - `awaiting_round_sync`：本回合是否需要延迟发送 `1311`。
 
 `BattleMonsterState` 使用唯一 `pet_id` 表示战斗内怪物实例，`type_id` 表示怪物资源类型。多只同类怪物不能复用同一个 `pet_id`，否则客户端 avatar ID 会冲突。

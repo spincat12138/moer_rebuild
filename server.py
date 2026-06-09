@@ -229,6 +229,7 @@ PET_XML_PATH = os.path.join(
     "ClientCoreDLL_binary",
     "169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin",
 )
+MYMAPS_XML_PATH = os.path.join("res", "config", "mymaps.xml")
 BEAST_GROUP_XML_PATH = os.path.join(
     "decompiled",
     "ClientCoreDLL_binary",
@@ -275,7 +276,19 @@ BATTLE_ROUND_SYNC_LOOP_DELAY_SECONDS = 0.75
 BATTLE_AUTO_ACTION_ID = 1000000
 BATTLE_ROLE_DOUQI_SKILL_ID = 107
 BATTLE_ROLE_CHASE_SKILL_ID = 102
+BATTLE_ROLE_POHUN_SKILL_ID = 501
 BATTLE_PET_CHASE_SKILL_ID = 5102
+BATTLE_PET_BENGYA_SKILL_ID = 5103
+BATTLE_PET_POHUN_SKILL_ID = 5501
+BATTLE_T_SHAPE_MAGIC_SKILL_IDS = (
+    2005, 2006, 2007, 2008,
+    7005, 7006, 7007, 7008,
+)
+BATTLE_ALL_MAGIC_SKILL_IDS = (
+    2009, 2010, 2011, 2012,
+    7009, 7010, 7011, 7012,
+)
+BATTLE_PET_HP_SUCK_ATTACK_SKILL_ID = 8701
 BATTLE_ROLE_BASE_SKILL_ID = 10
 BATTLE_ROLE_STANDBY_SKILL_ID = 8
 BATTLE_PET_STANDBY_SKILL_ID = 5008
@@ -296,6 +309,18 @@ BATTLE_POS_FRONT_CENTER = 0
 BATTLE_POS_FRONT_RIGHT = 1
 BATTLE_POS_FRONT_LEFT = 2
 BATTLE_POS_BACK_CENTER = 5
+BATTLE_T_SHAPE_NEARBY_POSITIONS = {
+    0: (1, 2, 5),
+    1: (3, 0, 6),
+    2: (0, 4, 7),
+    3: (1, 8),
+    4: (2, 9),
+    5: (6, 7, 0),
+    6: (8, 5, 1),
+    7: (5, 9, 2),
+    8: (6, 3),
+    9: (7, 4),
+}
 BATTLE_OPPONENT_FRONT_POSITIONS = (0, 1, 2, 3, 4)
 BATTLE_OPPONENT_BACK_POSITIONS = (5, 6, 7, 8, 9)
 BATTLE_OPPONENT_POSITIONS = BATTLE_OPPONENT_FRONT_POSITIONS + BATTLE_OPPONENT_BACK_POSITIONS
@@ -397,6 +422,7 @@ class PetMetadata:
     wind: int
     grow_value: int
     talent_skill_ids: Tuple[int, ...] = ()
+    battle_skill_weights: Tuple[Tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -464,6 +490,7 @@ class RoleSkillState:
 class SkillMetadata:
     base_exp: int
     phase_levels_by_job: Dict[int, Tuple[int, ...]]
+    mp_cost_by_job: Dict[int, Tuple[int, int]]
 
 
 @dataclass(frozen=True)
@@ -541,6 +568,9 @@ class MapMonsterSpawn:
 class BeastGroupMonster:
     type_id: int
     pos_idx: int
+    level: int = 1
+    nick: str = ""
+    hp_coefficient: int = 1000
 
 
 @dataclass(frozen=True)
@@ -557,7 +587,12 @@ class BattleMonsterState:
     pet_id: int
     type_id: int
     pos_idx: int
+    nick: str = ""
+    level: int = 1
     hp: int = DEFAULT_BATTLE_MONSTER_HP
+    hp_max: int = DEFAULT_BATTLE_MONSTER_HP
+    mp: int = 0
+    mp_max: int = 0
 
 
 @dataclass(frozen=True)
@@ -584,6 +619,8 @@ class BattleActionLoopResult:
 class BattleActionResult:
     loops: Tuple[BattleActionLoopResult, ...]
     split_loops_as_same_sequence: bool = False
+    actor_hp_change: int = 0
+    actor_mp_change: int = 0
 
 
 @dataclass(frozen=True)
@@ -606,7 +643,6 @@ class BattleState:
     monster_hp: int = DEFAULT_BATTLE_MONSTER_HP
     monsters: List[BattleMonsterState] = field(default_factory=list)
     round_actions: List[BattleRoundAction] = field(default_factory=list)
-    acted_pet_ids: Set[int] = field(default_factory=set)
     role_action_skill_counts: Dict[int, int] = field(default_factory=dict)
     last_released_skill_by_pet_id: Dict[int, Tuple[int, int]] = field(default_factory=dict)
     selected_skill_by_pet_id: Dict[int, Tuple[int, int]] = field(default_factory=dict)
@@ -2408,18 +2444,34 @@ class HeroLoginServer:
             refresh_id = DEFAULT_BATTLE_MONSTER_REFRESH_ID
         profile = self.get_role_profile(packet.user_id)
         spawn = get_map_monster_spawn(profile.map_id, group_id, refresh_id)
-        beast_group_monsters = get_beast_group_monsters(profile.map_id, group_id)
-        if spawn is not None:
+        exact_beast_group_monsters = get_exact_beast_group_monsters(profile.map_id, group_id)
+        if exact_beast_group_monsters:
+            monsters = create_battle_monsters_from_beast_group(exact_beast_group_monsters)
+            monster_type_id = monsters[0].type_id if monsters else DEFAULT_BATTLE_MONSTER_TYPE_ID
+        elif spawn is not None:
             monster_type_id = spawn.type_id
-            monsters = create_battle_monsters(monster_type_id, spawn.count)
-        elif beast_group_monsters:
-            monsters = create_battle_monsters_from_beast_group(beast_group_monsters)
+            monsters = create_battle_monsters(monster_type_id, spawn.count, profile.map_id)
+        elif should_use_map_random_monsters(group_id, refresh_id, profile.map_id):
+            monsters = create_random_map_battle_monsters(profile.map_id)
             monster_type_id = monsters[0].type_id if monsters else DEFAULT_BATTLE_MONSTER_TYPE_ID
         else:
-            monster_type_id = get_monster_type_id_for_group(group_id)
+            beast_group_monsters = get_beast_group_monsters(profile.map_id, group_id)
+            if beast_group_monsters:
+                monsters = create_battle_monsters_from_beast_group(beast_group_monsters)
+                monster_type_id = monsters[0].type_id if monsters else DEFAULT_BATTLE_MONSTER_TYPE_ID
+            else:
+                monster_type_id = get_monster_type_id_for_group(group_id)
+                monsters = create_battle_monsters(
+                    monster_type_id,
+                    get_monster_count_for_group(group_id),
+                    profile.map_id,
+                )
+        if not monsters:
+            monster_type_id = DEFAULT_BATTLE_MONSTER_TYPE_ID
             monsters = create_battle_monsters(
                 monster_type_id,
-                get_monster_count_for_group(group_id),
+                DEFAULT_BATTLE_MONSTER_COUNT,
+                profile.map_id,
             )
         battle_state = BattleState(
             user_id=packet.user_id,
@@ -2571,31 +2623,65 @@ class HeroLoginServer:
             action_type=max(1, action_type),
             action_level=max(1, action_level),
         )
-        if pet_id not in battle_state.acted_pet_ids:
+        action_count = self.count_battle_round_actions(battle_state, pet_id)
+        max_action_count = self.max_battle_round_actions_for_pet(user_id, pet_id)
+        if action_count < max_action_count:
             battle_state.round_actions.append(action)
-            battle_state.acted_pet_ids.add(pet_id)
         else:
-            battle_state.round_actions = [
-                action if item.pet_id == pet_id else item
-                for item in battle_state.round_actions
-            ]
-    def is_battle_round_ready(self, user_id: int, battle_state: BattleState) -> bool:
-        expected_pet_ids = set([0])
-        active_pet = self.get_active_pet(user_id)
+            replaced = False
+            updated_actions: List[BattleRoundAction] = []
+            for item in reversed(battle_state.round_actions):
+                if not replaced and item.pet_id == pet_id:
+                    updated_actions.append(action)
+                    replaced = True
+                else:
+                    updated_actions.append(item)
+            updated_actions.reverse()
+            battle_state.round_actions = updated_actions
+
+    def count_battle_round_actions(
+        self,
+        battle_state: BattleState,
+        pet_id: int,
+    ) -> int:
+        return len([action for action in battle_state.round_actions if action.pet_id == pet_id])
+
+    def max_battle_round_actions_for_pet(self, user_id: int, pet_id: int) -> int:
+        if pet_id == 0 and self.get_battle_active_pet(user_id) is None:
+            return 2
+        return 1
+
+    def has_battle_round_action(
+        self,
+        battle_state: BattleState,
+        pet_id: int,
+    ) -> bool:
+        return self.count_battle_round_actions(battle_state, pet_id) > 0
+
+    def expected_battle_round_action_counts(self, user_id: int) -> Dict[int, int]:
+        active_pet = self.get_battle_active_pet(user_id)
+        expected_counts = {0: 2 if active_pet is None else 1}
         if active_pet is not None:
-            expected_pet_ids.add(active_pet.pet_id)
-        return expected_pet_ids.issubset(battle_state.acted_pet_ids)
+            expected_counts[active_pet.pet_id] = 1
+        return expected_counts
+
+    def is_battle_round_ready(self, user_id: int, battle_state: BattleState) -> bool:
+        expected_counts = self.expected_battle_round_action_counts(user_id)
+        for pet_id, expected_count in expected_counts.items():
+            if self.count_battle_round_actions(battle_state, pet_id) < expected_count:
+                return False
+        return True
 
     def record_assist_pet_auto_battle_actions(
         self,
         user_id: int,
         battle_state: BattleState,
     ) -> bytes:
-        active_pet = self.get_active_pet(user_id)
+        active_pet = self.get_battle_active_pet(user_id)
         active_pet_id = active_pet.pet_id if active_pet is not None else 0
         notices = b""
         for pet in self.get_assist_battle_pets(user_id, active_pet_id):
-            if pet.pet_id in battle_state.acted_pet_ids:
+            if self.has_battle_round_action(battle_state, pet.pet_id):
                 continue
             self.record_battle_round_action(
                 user_id,
@@ -2633,16 +2719,28 @@ class HeroLoginServer:
     ) -> List[BattleActionResult]:
         results: List[BattleActionResult] = []
         battle_state.defending_pet_ids = set()
+        role_skill_used_this_round = False
         for action in self.build_battle_turn_order(user_id, battle_state):
             if self.is_battle_won(battle_state) or battle_state.escaped:
                 break
             if action is None:
                 for monster in self.get_alive_battle_monsters(battle_state):
-                    results.append(BattleActionResult((
-                        self.resolve_monster_battle_action(user_id, battle_state, monster),
-                    )))
+                    monster_result = self.resolve_monster_battle_action(
+                        user_id,
+                        battle_state,
+                        monster,
+                    )
+                    if monster_result is not None:
+                        results.append(monster_result)
                 continue
-            result = self.resolve_player_battle_action(user_id, battle_state, action)
+            result, role_skill_used = self.resolve_player_battle_action(
+                user_id,
+                battle_state,
+                action,
+                allow_role_skill=not role_skill_used_this_round,
+            )
+            if role_skill_used:
+                role_skill_used_this_round = True
             if result is None:
                 continue
             results.append(result)
@@ -2665,15 +2763,11 @@ class HeroLoginServer:
         battle_state: BattleState,
     ) -> List[Optional[BattleRoundAction]]:
         entries: List[Tuple[int, int, Optional[BattleRoundAction]]] = []
-        action_order = {
-            action.pet_id: idx
-            for idx, action in enumerate(battle_state.round_actions)
-        }
-        for action in battle_state.round_actions:
+        for idx, action in enumerate(battle_state.round_actions):
             entries.append(
                 (
                     self.get_battle_actor_speed(user_id, action.pet_id),
-                    action_order.get(action.pet_id, 0),
+                    idx,
                     action,
                 )
             )
@@ -2700,13 +2794,29 @@ class HeroLoginServer:
         user_id: int,
         battle_state: BattleState,
         action: BattleRoundAction,
-    ) -> Optional[BattleActionResult]:
+        allow_role_skill: bool = True,
+    ) -> Tuple[Optional[BattleActionResult], bool]:
         action_type, action_level = self.resolve_battle_action_selection(
             user_id,
             battle_state,
             action,
         )
-        if action.pet_id == 0 and self.is_rewardable_role_battle_skill(user_id, action_type):
+        action_downgraded = False
+        if (
+            action.pet_id == 0
+            and self.should_downgrade_extra_role_action(action_type)
+            and (
+                not allow_role_skill
+                or not self.is_rewardable_role_battle_skill(user_id, action_type)
+            )
+        ):
+            action_type, action_level = BATTLE_ROLE_BASE_SKILL_ID, 1
+            action_downgraded = True
+        role_skill_used = (
+            action.pet_id == 0
+            and self.is_rewardable_role_battle_skill(user_id, action_type)
+        )
+        if role_skill_used:
             battle_state.role_action_skill_counts[action_type] = (
                 battle_state.role_action_skill_counts.get(action_type, 0) + 1
             )
@@ -2722,14 +2832,14 @@ class HeroLoginServer:
                 action_type=action_type,
                 action_level=action_level,
                 state2=BATTLE_STATE2_ESCAPE_SUCCESS,
-            ),))
+            ),)), role_skill_used
         if action_kind in (
             BATTLE_ACTION_TYPE_DEFENSE,
             BATTLE_ACTION_TYPE_STATE_DEFENSE,
             BATTLE_ACTION_TYPE_DEFENSE_STATE,
         ):
             battle_state.defending_pet_ids.add(action.pet_id)
-            return None
+            return None, role_skill_used
         self.remember_released_battle_skill(
             user_id,
             battle_state,
@@ -2737,6 +2847,12 @@ class HeroLoginServer:
             action_type,
             action_level,
             action_kind,
+        )
+        actor_mp_change = -self.spend_player_battle_actor_mp(
+            user_id,
+            action.pet_id,
+            action_type,
+            action_level,
         )
         if action_kind == BATTLE_ACTION_TYPE_HP_RECOVER:
             target_user_id, target_pet_id = self.select_friendly_battle_target(
@@ -2752,7 +2868,7 @@ class HeroLoginServer:
                 action_level=action_level,
                 state2=BATTLE_STATE2_INJURED,
                 change_hp=30 + max(0, action_level - 1) * 10,
-            ),))
+            ),), actor_mp_change=actor_mp_change), role_skill_used
         if action_kind == BATTLE_ACTION_TYPE_STANDBY:
             return BattleActionResult((BattleActionLoopResult(
                 attacker_user_id=user_id,
@@ -2761,21 +2877,72 @@ class HeroLoginServer:
                 target_pet_id=action.pet_id,
                 action_type=action_type,
                 action_level=action_level,
-            ),))
+            ),)), role_skill_used
 
         if action_type in (BATTLE_ROLE_CHASE_SKILL_ID, BATTLE_PET_CHASE_SKILL_ID):
-            return self.resolve_chase_battle_action(user_id, battle_state, action, action_type, action_level)
+            return (
+                self.resolve_chase_battle_action(
+                    user_id,
+                    battle_state,
+                    action,
+                    action_type,
+                    action_level,
+                    actor_mp_change,
+                ),
+                role_skill_used,
+            )
         if action_type == BATTLE_ROLE_DOUQI_SKILL_ID:
-            return self.resolve_douqi_battle_action(user_id, battle_state, action, action_level)
+            return (
+                self.resolve_douqi_battle_action(
+                    user_id,
+                    battle_state,
+                    action,
+                    action_level,
+                    actor_mp_change,
+                ),
+                role_skill_used,
+            )
 
-        damage = self.calculate_player_battle_damage(action, action_level)
+        damage = self.calculate_player_skill_battle_damage(action, action_type, action_level)
         increase_hp = 0
         if action_kind in (
             BATTLE_ACTION_TYPE_HP_SUCK_MAGIC,
             BATTLE_ACTION_TYPE_HP_SUCK_ATTACK,
         ):
             increase_hp = max(1, damage // 2)
-        target_opponent = action.apt_is_opponent != 0 or action.action_type == BATTLE_AUTO_ACTION_ID
+        target_opponent = (
+            action_downgraded
+            or action.apt_is_opponent != 0
+            or action.action_type == BATTLE_AUTO_ACTION_ID
+        )
+        if target_opponent and action_type in BATTLE_ALL_MAGIC_SKILL_IDS:
+            return (
+                self.resolve_player_multi_target_battle_action(
+                    user_id,
+                    battle_state,
+                    action,
+                    action_type,
+                    action_level,
+                    self.select_all_opponent_battle_targets(battle_state),
+                    damage,
+                    actor_mp_change,
+                ),
+                role_skill_used,
+            )
+        if target_opponent and action_type in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
+            return (
+                self.resolve_player_multi_target_battle_action(
+                    user_id,
+                    battle_state,
+                    action,
+                    action_type,
+                    action_level,
+                    self.select_t_shape_opponent_battle_targets(battle_state, action.apt_pos),
+                    damage,
+                    actor_mp_change,
+                ),
+                role_skill_used,
+            )
         if not target_opponent:
             target_user_id, target_pet_id = self.select_friendly_battle_target(
                 user_id,
@@ -2787,6 +2954,22 @@ class HeroLoginServer:
                 battle_state,
                 action,
             )
+        if action_type in (BATTLE_ROLE_POHUN_SKILL_ID, BATTLE_PET_POHUN_SKILL_ID):
+            change_mp = 0
+            if monster is not None:
+                change_mp = -self.reduce_monster_battle_target_mp(monster, action_level)
+            elif target_user_id == user_id:
+                change_mp = -self.reduce_player_battle_target_mp(user_id, target_pet_id, action_level)
+            return BattleActionResult((BattleActionLoopResult(
+                attacker_user_id=user_id,
+                attacker_pet_id=action.pet_id,
+                target_user_id=target_user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=BATTLE_STATE2_INJURED,
+                change_mp=change_mp,
+            ),), actor_mp_change=actor_mp_change), role_skill_used
         if monster is not None:
             monster.hp = max(0, monster.hp - damage)
             battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
@@ -2800,7 +2983,20 @@ class HeroLoginServer:
             state2=BATTLE_STATE2_INJURED,
             change_hp=-damage,
             increase_hp=increase_hp,
-        ),))
+        ),), actor_mp_change=actor_mp_change), role_skill_used
+
+    def should_downgrade_extra_role_action(self, action_type: int) -> bool:
+        if action_type == BATTLE_ROLE_BASE_SKILL_ID:
+            return False
+        metadata = get_battle_action_metadata(action_type)
+        action_kind = metadata.action_type if metadata is not None else 0
+        if action_kind in (
+            BATTLE_ACTION_TYPE_DEFENSE,
+            BATTLE_ACTION_TYPE_STATE_DEFENSE,
+            BATTLE_ACTION_TYPE_DEFENSE_STATE,
+        ):
+            return False
+        return True
 
     def resolve_battle_action_selection(
         self,
@@ -2920,22 +3116,118 @@ class HeroLoginServer:
             return 0
         return effective_pet_battle_skill_level(pet, skill)
 
+    def spend_player_battle_actor_mp(
+        self,
+        user_id: int,
+        pet_id: int,
+        skill_id: int,
+        skill_level: int,
+    ) -> int:
+        if skill_id in (
+            BATTLE_ROLE_BASE_SKILL_ID,
+            BATTLE_ROLE_STANDBY_SKILL_ID,
+            BATTLE_PET_STANDBY_SKILL_ID,
+        ) + BATTLE_PET_BASE_SKILL_IDS:
+            return 0
+        if pet_id == 0:
+            profile = self.get_role_profile(user_id)
+            cost = battle_skill_mp_cost(skill_id, skill_level, profile.profession)
+            spent = min(max(0, profile.mana), max(0, cost))
+            if spent > 0:
+                profile.mana = max(0, profile.mana - spent)
+                self.db.save_role_profile(profile)
+            return spent
+        pet = self.get_pets(user_id).get(pet_id)
+        if pet is None:
+            return 0
+        cost = battle_skill_mp_cost(skill_id, skill_level, 1)
+        spent = min(max(0, pet.mp), max(0, cost))
+        if spent > 0:
+            pet.mp = max(0, pet.mp - spent)
+            self.db.save_pet(user_id, pet)
+        return spent
+
+    def reduce_player_battle_target_mp(
+        self,
+        user_id: int,
+        pet_id: int,
+        skill_level: int,
+    ) -> int:
+        ratio = pohun_mp_reduce_ratio(skill_level)
+        if pet_id == 0:
+            profile = self.get_role_profile(user_id)
+            reduced = battle_percent_reduction(profile.mana, ratio)
+            if reduced > 0:
+                profile.mana = max(0, profile.mana - reduced)
+                self.db.save_role_profile(profile)
+            return reduced
+        pet = self.get_pets(user_id).get(pet_id)
+        if pet is None:
+            return 0
+        reduced = battle_percent_reduction(pet.mp, ratio)
+        if reduced > 0:
+            pet.mp = max(0, pet.mp - reduced)
+            self.db.save_pet(user_id, pet)
+        return reduced
+
+    def reduce_monster_battle_target_mp(
+        self,
+        monster: BattleMonsterState,
+        skill_level: int,
+    ) -> int:
+        reduced = battle_percent_reduction(monster.mp, pohun_mp_reduce_ratio(skill_level))
+        if reduced > 0:
+            monster.mp = max(0, monster.mp - reduced)
+        return reduced
+
     def select_friendly_battle_target(
         self,
         user_id: int,
         action: BattleRoundAction,
     ) -> Tuple[int, int]:
-        if action.apt_pos == BATTLE_POS_BACK_CENTER:
-            return user_id, 0
-        for pet in self.get_bag_pets(user_id):
-            if pet.status == PET_STATUS_BATTLE and action.apt_pos in (-1, BATTLE_POS_FRONT_CENTER):
-                return user_id, pet.pet_id
-            if pet.status == PET_STATUS_ASSIST and action.apt_pos in (
-                BATTLE_POS_FRONT_LEFT,
-                BATTLE_POS_FRONT_RIGHT,
-            ):
-                return user_id, pet.pet_id
+        for pos_idx, pet_id in self.get_player_battle_targets(user_id):
+            if action.apt_pos == pos_idx:
+                return user_id, pet_id
+        if action.apt_pos == -1:
+            for _, pet_id in self.get_player_battle_targets(user_id):
+                if pet_id == action.pet_id:
+                    return user_id, pet_id
         return user_id, action.pet_id
+
+    def get_player_battle_targets(self, user_id: int) -> Tuple[Tuple[int, int], ...]:
+        candidates: List[Tuple[int, int]] = []
+        active_pet = self.get_battle_active_pet(user_id)
+        active_pet_id = active_pet.pet_id if active_pet is not None else 0
+        assist_pets = self.get_assist_battle_pets(user_id, active_pet_id)
+        if len(assist_pets) >= 1:
+            candidates.append((BATTLE_POS_FRONT_LEFT, assist_pets[0].pet_id))
+        if active_pet is not None:
+            candidates.append((BATTLE_POS_FRONT_CENTER, active_pet.pet_id))
+        if len(assist_pets) >= 2:
+            candidates.append((BATTLE_POS_FRONT_RIGHT, assist_pets[1].pet_id))
+        candidates.append((BATTLE_POS_BACK_CENTER, 0))
+        return tuple(candidates)
+
+    def select_random_player_battle_target(self, user_id: int) -> Tuple[int, int]:
+        candidates = self.get_player_battle_targets(user_id)
+        _, target_pet_id = secrets.choice(candidates)
+        return user_id, target_pet_id
+
+    def select_all_player_battle_targets(self, user_id: int) -> Tuple[Tuple[int, int], ...]:
+        return self.get_player_battle_targets(user_id)
+
+    def select_t_shape_player_battle_targets(
+        self,
+        user_id: int,
+        center_pos: int,
+    ) -> Tuple[Tuple[int, int], ...]:
+        positions = battle_t_shape_positions(center_pos)
+        targets_by_pos = dict(self.get_player_battle_targets(user_id))
+        targets: List[Tuple[int, int]] = []
+        for pos_idx in positions:
+            if pos_idx in targets_by_pos:
+                targets.append((pos_idx, targets_by_pos[pos_idx]))
+        return tuple(targets)
 
     def select_opponent_battle_target(
         self,
@@ -2972,12 +3264,38 @@ class HeroLoginServer:
                 selected.append(monster)
         return tuple(selected)
 
+    def select_t_shape_opponent_battle_targets(
+        self,
+        battle_state: BattleState,
+        center_pos: int,
+    ) -> Tuple[BattleMonsterState, ...]:
+        alive_by_pos = {
+            monster.pos_idx: monster
+            for monster in self.get_alive_battle_monsters(battle_state)
+        }
+        targets: List[BattleMonsterState] = []
+        for pos_idx in battle_t_shape_positions(center_pos):
+            monster = alive_by_pos.get(pos_idx)
+            if monster is not None:
+                targets.append(monster)
+        return tuple(targets)
+
+    def select_all_opponent_battle_targets(
+        self,
+        battle_state: BattleState,
+    ) -> Tuple[BattleMonsterState, ...]:
+        return tuple(sorted(
+            self.get_alive_battle_monsters(battle_state),
+            key=lambda item: item.pos_idx,
+        ))
+
     def resolve_douqi_battle_action(
         self,
         user_id: int,
         battle_state: BattleState,
         action: BattleRoundAction,
         action_level: int,
+        actor_mp_change: int = 0,
     ) -> BattleActionResult:
         damage = self.calculate_player_battle_damage(action, action_level)
         target_count = douqi_target_count(action_level)
@@ -2995,7 +3313,42 @@ class HeroLoginServer:
                 change_hp=-damage,
             ))
         battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
-        return BattleActionResult(tuple(loops), split_loops_as_same_sequence=True)
+        return BattleActionResult(
+            tuple(loops),
+            split_loops_as_same_sequence=True,
+            actor_mp_change=actor_mp_change,
+        )
+
+    def resolve_player_multi_target_battle_action(
+        self,
+        user_id: int,
+        battle_state: BattleState,
+        action: BattleRoundAction,
+        action_type: int,
+        action_level: int,
+        targets: Tuple[BattleMonsterState, ...],
+        damage: int,
+        actor_mp_change: int = 0,
+    ) -> BattleActionResult:
+        loops: List[BattleActionLoopResult] = []
+        for monster in targets:
+            monster.hp = max(0, monster.hp - damage)
+            loops.append(BattleActionLoopResult(
+                attacker_user_id=user_id,
+                attacker_pet_id=action.pet_id,
+                target_user_id=0,
+                target_pet_id=monster.pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=BATTLE_STATE2_INJURED,
+                change_hp=-damage,
+            ))
+        battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
+        return BattleActionResult(
+            tuple(loops),
+            split_loops_as_same_sequence=True,
+            actor_mp_change=actor_mp_change,
+        )
 
     def resolve_chase_battle_action(
         self,
@@ -3004,6 +3357,7 @@ class HeroLoginServer:
         action: BattleRoundAction,
         action_type: int,
         action_level: int,
+        actor_mp_change: int = 0,
     ) -> BattleActionResult:
         hit_count = chase_hit_count(action_level)
         damage = max(1, int(self.calculate_player_battle_damage(action, action_level) * chase_damage_ratio(action_level)))
@@ -3041,7 +3395,11 @@ class HeroLoginServer:
                     display_action_type=0 if hit_idx == 0 else followup_action_type,
                 )
             )
-        return BattleActionResult(tuple(loops), split_loops_as_same_sequence=True)
+        return BattleActionResult(
+            tuple(loops),
+            split_loops_as_same_sequence=True,
+            actor_mp_change=actor_mp_change,
+        )
 
     def select_random_opponent_battle_target(
         self,
@@ -3053,29 +3411,268 @@ class HeroLoginServer:
         monster = secrets.choice(alive)
         return 0, monster.pet_id, monster
 
+    def spend_monster_battle_actor_mp(
+        self,
+        monster: BattleMonsterState,
+        skill_id: int,
+        skill_level: int,
+    ) -> int:
+        if skill_id in BATTLE_PET_BASE_SKILL_IDS or skill_id == BATTLE_PET_STANDBY_SKILL_ID:
+            return 0
+        cost = battle_skill_mp_cost(skill_id, skill_level, 1)
+        spent = min(max(0, monster.mp), max(0, cost))
+        if spent > 0:
+            monster.mp = max(0, monster.mp - spent)
+        return spent
+
     def resolve_monster_battle_action(
         self,
         user_id: int,
         battle_state: BattleState,
         monster: BattleMonsterState,
-    ) -> BattleActionLoopResult:
-        target_pet_id = 0
-        active_pet = self.get_active_pet(user_id)
-        if active_pet is not None:
-            target_pet_id = active_pet.pet_id
+    ) -> Optional[BattleActionResult]:
+        action_type = choose_monster_battle_action(monster.type_id)
+        action_level = max(1, min(10, monster.level // 10 + 1))
+        metadata = get_battle_action_metadata(action_type)
+        action_kind = metadata.action_type if metadata is not None else 0
+        if action_kind in (
+            BATTLE_ACTION_TYPE_DEFENSE,
+            BATTLE_ACTION_TYPE_STATE_DEFENSE,
+            BATTLE_ACTION_TYPE_DEFENSE_STATE,
+        ):
+            battle_state.defending_pet_ids.add(monster.pet_id)
+            return None
+
+        actor_mp_change = -self.spend_monster_battle_actor_mp(
+            monster,
+            action_type,
+            action_level,
+        )
+        if action_type == BATTLE_PET_CHASE_SKILL_ID:
+            return self.resolve_monster_chase_battle_action(
+                user_id,
+                battle_state,
+                monster,
+                action_type,
+                action_level,
+                actor_mp_change,
+            )
+
+        if action_type in BATTLE_ALL_MAGIC_SKILL_IDS:
+            damage = self.calculate_monster_skill_battle_damage(monster, action_type, action_level)
+            return self.resolve_monster_multi_target_battle_action(
+                user_id,
+                battle_state,
+                monster,
+                action_type,
+                action_level,
+                self.select_all_player_battle_targets(user_id),
+                damage,
+                actor_mp_change,
+            )
+
+        if action_type in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
+            player_targets = self.get_player_battle_targets(user_id)
+            center_pos, _ = secrets.choice(player_targets)
+            damage = self.calculate_monster_skill_battle_damage(monster, action_type, action_level)
+            return self.resolve_monster_multi_target_battle_action(
+                user_id,
+                battle_state,
+                monster,
+                action_type,
+                action_level,
+                self.select_t_shape_player_battle_targets(user_id, center_pos),
+                damage,
+                actor_mp_change,
+            )
+
+        if action_type == BATTLE_PET_HP_SUCK_ATTACK_SKILL_ID:
+            _, target_pet_id = self.select_random_player_battle_target(user_id)
+            target_state2 = BATTLE_STATE2_INJURED
+            if target_pet_id in battle_state.defending_pet_ids:
+                target_state2 = BATTLE_STATE2_DEFENSE
+            damage = self.calculate_monster_battle_damage(monster, action_level)
+            heal_hp = max(1, damage // 2)
+            monster.hp = min(monster.hp_max, monster.hp + heal_hp)
+            battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
+            return BattleActionResult((BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=target_state2,
+                change_hp=-damage,
+                increase_hp=heal_hp,
+            ),), actor_mp_change=actor_mp_change)
+
+        if action_type == BATTLE_PET_BENGYA_SKILL_ID:
+            _, target_pet_id = self.select_random_player_battle_target(user_id)
+            target_state2 = BATTLE_STATE2_INJURED
+            base_damage = self.calculate_monster_battle_damage(monster, action_level)
+            damage = 1
+            if target_pet_id in battle_state.defending_pet_ids:
+                target_state2 = BATTLE_STATE2_DEFENSE
+                damage = max(1, int(base_damage * bengya_damage_ratio(action_level)))
+            return BattleActionResult((BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=target_state2,
+                change_hp=-damage,
+            ),), actor_mp_change=actor_mp_change)
+
+        if action_type == BATTLE_PET_POHUN_SKILL_ID:
+            _, target_pet_id = self.select_random_player_battle_target(user_id)
+            target_state2 = BATTLE_STATE2_INJURED
+            if target_pet_id in battle_state.defending_pet_ids:
+                target_state2 = BATTLE_STATE2_DEFENSE
+            mp_damage = self.reduce_player_battle_target_mp(user_id, target_pet_id, action_level)
+            return BattleActionResult((BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=target_state2,
+                change_mp=-mp_damage,
+            ),), actor_mp_change=actor_mp_change)
+
+        if action_kind == BATTLE_ACTION_TYPE_HP_RECOVER:
+            target_monster = secrets.choice(self.get_alive_battle_monsters(battle_state))
+            heal_hp = self.calculate_monster_battle_damage(monster, action_level)
+            target_monster.hp = min(target_monster.hp_max, target_monster.hp + heal_hp)
+            battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
+            return BattleActionResult((BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=0,
+                target_pet_id=target_monster.pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=BATTLE_STATE2_INJURED,
+                change_hp=heal_hp,
+            ),), actor_mp_change=actor_mp_change)
+
+        _, target_pet_id = self.select_random_player_battle_target(user_id)
         target_state2 = BATTLE_STATE2_INJURED
         if target_pet_id in battle_state.defending_pet_ids:
             target_state2 = BATTLE_STATE2_DEFENSE
-        return BattleActionLoopResult(
+        damage = self.calculate_monster_battle_damage(monster, action_level)
+        return BattleActionResult((BattleActionLoopResult(
             attacker_user_id=0,
             attacker_pet_id=monster.pet_id,
             target_user_id=user_id,
             target_pet_id=target_pet_id,
-            action_type=5010,
-            action_level=1,
+            action_type=action_type,
+            action_level=action_level,
             state2=target_state2,
-            change_hp=-DEFAULT_BATTLE_MONSTER_ATTACK_DAMAGE,
+            change_hp=-damage,
+        ),), actor_mp_change=actor_mp_change)
+
+    def resolve_monster_multi_target_battle_action(
+        self,
+        user_id: int,
+        battle_state: BattleState,
+        monster: BattleMonsterState,
+        action_type: int,
+        action_level: int,
+        targets: Tuple[Tuple[int, int], ...],
+        damage: int,
+        actor_mp_change: int = 0,
+    ) -> BattleActionResult:
+        loops: List[BattleActionLoopResult] = []
+        for _, target_pet_id in targets:
+            loops.append(BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=(
+                    BATTLE_STATE2_DEFENSE
+                    if target_pet_id in battle_state.defending_pet_ids
+                    else BATTLE_STATE2_INJURED
+                ),
+                change_hp=-damage,
+            ))
+        return BattleActionResult(
+            tuple(loops),
+            split_loops_as_same_sequence=True,
+            actor_mp_change=actor_mp_change,
         )
+
+    def resolve_monster_chase_battle_action(
+        self,
+        user_id: int,
+        battle_state: BattleState,
+        monster: BattleMonsterState,
+        action_type: int,
+        action_level: int,
+        actor_mp_change: int = 0,
+    ) -> BattleActionResult:
+        hit_count = chase_hit_count(action_level)
+        damage = max(
+            1,
+            int(self.calculate_monster_battle_damage(monster, action_level) * chase_damage_ratio(action_level)),
+        )
+        loops: List[BattleActionLoopResult] = []
+        for hit_idx in range(hit_count):
+            _, target_pet_id = self.select_random_player_battle_target(user_id)
+            target_state2 = BATTLE_STATE2_INJURED
+            if target_pet_id in battle_state.defending_pet_ids:
+                target_state2 = BATTLE_STATE2_DEFENSE
+            loops.append(BattleActionLoopResult(
+                attacker_user_id=0,
+                attacker_pet_id=monster.pet_id,
+                target_user_id=user_id,
+                target_pet_id=target_pet_id,
+                action_type=action_type,
+                action_level=action_level,
+                state2=target_state2,
+                change_hp=-damage,
+                display_action_type=0 if hit_idx == 0 else BATTLE_PET_BASE_SKILL_IDS[0],
+            ))
+        return BattleActionResult(
+            tuple(loops),
+            split_loops_as_same_sequence=True,
+            actor_mp_change=actor_mp_change,
+        )
+
+    def calculate_monster_battle_damage(
+        self,
+        monster: BattleMonsterState,
+        action_level: int,
+    ) -> int:
+        return DEFAULT_BATTLE_MONSTER_ATTACK_DAMAGE + max(0, monster.level - 1) // 3 + max(0, action_level - 1) * 4
+
+    def calculate_monster_skill_battle_damage(
+        self,
+        monster: BattleMonsterState,
+        action_type: int,
+        action_level: int,
+    ) -> int:
+        fixed_damage = magic_skill_fixed_damage(action_type, action_level)
+        if fixed_damage is not None:
+            return fixed_damage
+        return self.calculate_monster_battle_damage(monster, action_level)
+
+    def calculate_player_skill_battle_damage(
+        self,
+        action: BattleRoundAction,
+        action_type: int,
+        action_level: int,
+    ) -> int:
+        fixed_damage = magic_skill_fixed_damage(action_type, action_level)
+        if fixed_damage is not None:
+            return fixed_damage
+        return self.calculate_player_battle_damage(action, action_level)
 
     def calculate_player_battle_damage(self, action: BattleRoundAction, action_level: int) -> int:
         base_damage = 40 if action.pet_id == 0 else 32
@@ -3083,7 +3680,6 @@ class HeroLoginServer:
 
     def reset_battle_round(self, battle_state: BattleState) -> None:
         battle_state.round_actions = []
-        battle_state.acted_pet_ids = set()
 
     def handle_battle_round_use_item(self, packet: Packet) -> bytes:
         battle_state = self.get_or_create_battle_state(packet.user_id)
@@ -3131,9 +3727,11 @@ class HeroLoginServer:
     def get_or_create_battle_state(self, user_id: int) -> BattleState:
         battle_state = self.battle_states.get(user_id)
         if battle_state is None:
+            profile = self.get_role_profile(user_id)
             monsters = create_battle_monsters(
                 DEFAULT_BATTLE_MONSTER_TYPE_ID,
                 DEFAULT_BATTLE_MONSTER_COUNT,
+                profile.map_id,
             )
             battle_state = BattleState(
                 user_id=user_id,
@@ -3144,9 +3742,11 @@ class HeroLoginServer:
             )
             self.battle_states[user_id] = battle_state
         elif not battle_state.monsters:
+            profile = self.get_role_profile(user_id)
             battle_state.monsters = create_battle_monsters(
                 battle_state.monster_type_id,
                 1,
+                profile.map_id,
             )
             battle_state.monster_hp = sum(monster.hp for monster in battle_state.monsters)
         return battle_state
@@ -3172,7 +3772,7 @@ class HeroLoginServer:
         old_profile = self.get_role_profile(user_id)
         old_profile_level = old_profile.level
         profile = self.apply_role_exp_tree(user_id, DEFAULT_BATTLE_REWARD_EXP)
-        active_pet = self.get_active_pet(user_id)
+        active_pet = self.get_battle_active_pet(user_id)
         active_pet_id = active_pet.pet_id if active_pet is not None else 0
         battle_pets = []
         if active_pet is not None:
@@ -3313,7 +3913,7 @@ class HeroLoginServer:
 
     def pack_battle_sides(self, battle_state: BattleState) -> Tuple[int, bytes, int, bytes]:
         challenger_parts: List[bytes] = []
-        active_pet = self.get_active_pet(battle_state.user_id)
+        active_pet = self.get_battle_active_pet(battle_state.user_id)
         assist_pets = self.get_assist_battle_pets(battle_state.user_id, active_pet.pet_id if active_pet else 0)
         if len(assist_pets) >= 1:
             challenger_parts.append(
@@ -3353,8 +3953,12 @@ class HeroLoginServer:
             accepter_parts.append(
                 pack_monster_battle_avatar(
                     monster.type_id,
-                    level=max(1, self.get_role_profile(battle_state.user_id).level),
+                    level=monster.level,
                     hp=max(0, monster.hp),
+                    hp_max=monster.hp_max,
+                    mp=max(0, monster.mp),
+                    mp_max=monster.mp_max,
+                    nick=monster.nick,
                     pet_id=monster.pet_id,
                     pos_idx=monster.pos_idx,
                 )
@@ -5352,6 +5956,12 @@ class HeroLoginServer:
             if pet.status != PET_STATUS_DEPOT
         )
 
+    def get_battle_active_pet(self, user_id: int) -> Optional[PetInfo]:
+        for pet in self.get_bag_pets(user_id):
+            if pet.status == PET_STATUS_BATTLE:
+                return pet
+        return None
+
     def get_active_pet(self, user_id: int) -> Optional[PetInfo]:
         pets = self.get_bag_pets(user_id)
         for pet in pets:
@@ -5579,11 +6189,17 @@ def get_skill_metadata_map() -> Dict[int, SkillMetadata]:
                 if skill_id <= 0:
                     continue
                 phase_levels_by_job: Dict[int, Tuple[int, ...]] = {}
+                mp_cost_by_job: Dict[int, Tuple[int, int]] = {}
                 for job_node in skill_node.findall("Job"):
                     job_id = parse_int_attr(job_node, ("ID",), 0)
                     phase_levels = parse_int_list_attr(job_node.get("PhaseLevel", "") or "")
                     if job_id != 0 and phase_levels:
                         phase_levels_by_job[job_id] = phase_levels
+                    if job_id != 0:
+                        mp_cost_by_job[job_id] = (
+                            parse_int_attr(job_node, ("MpA",), 0),
+                            parse_int_attr(job_node, ("MpB",), 0),
+                        )
                 metadata[skill_id] = SkillMetadata(
                     base_exp=parse_int_attr(
                         skill_node,
@@ -5591,6 +6207,7 @@ def get_skill_metadata_map() -> Dict[int, SkillMetadata]:
                         DEFAULT_SKILL_BASE_EXP,
                     ),
                     phase_levels_by_job=phase_levels_by_job,
+                    mp_cost_by_job=mp_cost_by_job,
                 )
         except (ET.ParseError, OSError, ValueError) as exc:
             logging.warning("failed to load skill xml %s: %s", SKILL_XML_PATH, exc)
@@ -5910,6 +6527,22 @@ def pet_factor_to_initial_stat(value: int) -> int:
     return max(1, int(value)) * 5
 
 
+def parse_pet_skill_weights(pet_node: ET.Element) -> Tuple[Tuple[int, int], ...]:
+    weights: Dict[int, int] = {}
+    for skill_node_name in ("BaseSkill", "SpecSkill"):
+        skill_node = pet_node.find(skill_node_name)
+        if skill_node is None:
+            continue
+        skill_ids = parse_int_list_attr(skill_node.get("ID", "") or "")
+        percents = parse_int_list_attr(skill_node.get("Percent", "") or "")
+        for idx, skill_id in enumerate(skill_ids):
+            if skill_id <= 0 or skill_id == BATTLE_PET_BASE_SKILL_IDS[0]:
+                continue
+            weight = percents[idx] if idx < len(percents) else 100
+            weights[skill_id] = weights.get(skill_id, 0) + max(1, weight)
+    return tuple(sorted(weights.items()))
+
+
 def get_pet_metadata_map() -> Dict[int, PetMetadata]:
     global _PET_METADATA
     if _PET_METADATA is not None:
@@ -5956,6 +6589,7 @@ def get_pet_metadata_map() -> Dict[int, PetMetadata]:
                         DEFAULT_TASK_REWARD_PET_GROW_VALUE,
                     ),
                     talent_skill_ids=talent_skill_ids,
+                    battle_skill_weights=parse_pet_skill_weights(pet_node),
                 )
         except (ET.ParseError, OSError, ValueError) as exc:
             logging.warning("failed to load pet metadata %s: %s", PET_XML_PATH, exc)
@@ -7052,6 +7686,10 @@ _MAP_MONSTER_SPAWNS: Optional[Dict[int, Tuple[MapMonsterSpawn, ...]]] = None
 _MONSTER_TYPE_BY_GROUP: Optional[Dict[int, int]] = None
 _MONSTER_COUNT_BY_GROUP: Optional[Dict[int, int]] = None
 _BEAST_GROUP_MONSTERS: Optional[Dict[Tuple[int, int], Tuple[BeastGroupMonster, ...]]] = None
+_MAP_MONSTER_LEVELS: Optional[Dict[Tuple[int, int], Tuple[int, ...]]] = None
+_MONSTER_LEVELS_BY_TYPE: Optional[Dict[int, Tuple[int, ...]]] = None
+_MAP_RANDOM_MONSTER_TYPES: Optional[Dict[int, Tuple[int, ...]]] = None
+_MAP_RANDOM_MONSTER_COUNTS: Optional[Dict[int, Tuple[int, int]]] = None
 
 
 def parse_int_attr(element: ET.Element, names: Tuple[str, ...], default: int = 0) -> int:
@@ -7086,6 +7724,38 @@ def parse_int_list_attr(value: str) -> Tuple[int, ...]:
     return tuple(int(part) for part in value.split() if part.isdigit())
 
 
+def choose_from_values(values: Tuple[int, ...], default: int = 1) -> int:
+    candidates = tuple(value for value in values if value > 0)
+    if not candidates:
+        return max(1, int(default))
+    return secrets.choice(candidates)
+
+
+def choose_from_weighted_values(values: Tuple[Tuple[int, int], ...], default: int) -> int:
+    candidates = tuple((value, max(1, weight)) for value, weight in values if value > 0 and weight > 0)
+    if not candidates:
+        return default
+    total_weight = sum(weight for _, weight in candidates)
+    needle = secrets.randbelow(total_weight)
+    running_weight = 0
+    for value, weight in candidates:
+        running_weight += weight
+        if needle < running_weight:
+            return value
+    return candidates[-1][0]
+
+
+def choose_level_from_range(values: Tuple[int, ...], default: int = 1) -> int:
+    candidates = tuple(value for value in values if value > 0)
+    if not candidates:
+        return max(1, int(default))
+    if len(candidates) >= 2:
+        low = min(candidates[0], candidates[1])
+        high = max(candidates[0], candidates[1])
+        return secrets.randbelow(high - low + 1) + low
+    return candidates[0]
+
+
 def get_battle_action_metadata_map() -> Dict[int, BattleActionMetadata]:
     global _BATTLE_ACTION_METADATA
     if _BATTLE_ACTION_METADATA is not None:
@@ -7117,6 +7787,156 @@ def get_battle_action_metadata_map() -> Dict[int, BattleActionMetadata]:
 
 def get_battle_action_metadata(action_id: int) -> Optional[BattleActionMetadata]:
     return get_battle_action_metadata_map().get(action_id)
+
+
+def choose_monster_battle_action(type_id: int) -> int:
+    metadata = get_pet_metadata(type_id)
+    defense_skills = get_monster_defense_skill_ids(type_id)
+    if defense_skills and secrets.randbelow(5) == 0:
+        return choose_from_values(defense_skills, defense_skills[0])
+    skill_weights = tuple(
+        (skill_id, weight)
+        for skill_id, weight in metadata.battle_skill_weights
+        if is_usable_monster_battle_skill(skill_id)
+    )
+    if not skill_weights:
+        return BATTLE_PET_STANDBY_SKILL_ID
+    return choose_from_weighted_values(skill_weights, BATTLE_PET_STANDBY_SKILL_ID)
+
+
+def get_monster_battle_skill_ids(type_id: int) -> Tuple[int, ...]:
+    metadata = get_pet_metadata(type_id)
+    skill_ids = [
+        skill_id
+        for skill_id, _ in metadata.battle_skill_weights
+        if is_usable_monster_battle_skill(skill_id)
+    ]
+    if not skill_ids:
+        skill_ids = [BATTLE_PET_STANDBY_SKILL_ID]
+    return tuple(skill_ids[:127])
+
+
+def get_monster_defense_skill_ids(type_id: int) -> Tuple[int, ...]:
+    metadata = get_pet_metadata(type_id)
+    return tuple(
+        skill_id
+        for skill_id, _ in metadata.battle_skill_weights
+        if is_monster_defense_battle_skill(skill_id)
+    )
+
+
+def is_usable_monster_battle_skill(skill_id: int) -> bool:
+    if skill_id == BATTLE_PET_BASE_SKILL_IDS[0]:
+        return False
+    metadata = get_battle_action_metadata(skill_id)
+    if metadata is None:
+        return False
+    if metadata.action_type in (
+        BATTLE_ACTION_TYPE_DEFENSE,
+        BATTLE_ACTION_TYPE_STATE_DEFENSE,
+        BATTLE_ACTION_TYPE_DEFENSE_STATE,
+        BATTLE_ACTION_TYPE_STANDBY,
+    ):
+        return False
+    return True
+
+
+def is_monster_defense_battle_skill(skill_id: int) -> bool:
+    metadata = get_battle_action_metadata(skill_id)
+    if metadata is None:
+        return False
+    return metadata.action_type in (
+        BATTLE_ACTION_TYPE_DEFENSE,
+        BATTLE_ACTION_TYPE_STATE_DEFENSE,
+        BATTLE_ACTION_TYPE_DEFENSE_STATE,
+    )
+
+
+def get_map_monster_level_values(map_id: int, type_id: int) -> Tuple[int, ...]:
+    return get_map_monster_level_map().get((map_id, type_id), ())
+
+
+def get_monster_level_values(type_id: int) -> Tuple[int, ...]:
+    if _MONSTER_LEVELS_BY_TYPE is None:
+        get_map_monster_level_map()
+    return (_MONSTER_LEVELS_BY_TYPE or {}).get(type_id, ())
+
+
+def get_map_random_monster_types(map_id: int) -> Tuple[int, ...]:
+    if _MAP_RANDOM_MONSTER_TYPES is None:
+        get_map_monster_level_map()
+    return (_MAP_RANDOM_MONSTER_TYPES or {}).get(map_id, ())
+
+
+def get_map_random_monster_count_range(map_id: int) -> Tuple[int, int]:
+    if _MAP_RANDOM_MONSTER_COUNTS is None:
+        get_map_monster_level_map()
+    return (_MAP_RANDOM_MONSTER_COUNTS or {}).get(
+        map_id,
+        (DEFAULT_BATTLE_MONSTER_COUNT, DEFAULT_BATTLE_MONSTER_COUNT),
+    )
+
+
+def get_map_monster_level_map() -> Dict[Tuple[int, int], Tuple[int, ...]]:
+    global _MAP_MONSTER_LEVELS, _MONSTER_LEVELS_BY_TYPE
+    global _MAP_RANDOM_MONSTER_TYPES, _MAP_RANDOM_MONSTER_COUNTS
+    if _MAP_MONSTER_LEVELS is not None:
+        return _MAP_MONSTER_LEVELS
+
+    levels_by_map_type: Dict[Tuple[int, int], Tuple[int, ...]] = {}
+    levels_by_type: Dict[int, Set[int]] = {}
+    types_by_map: Dict[int, List[int]] = {}
+    count_ranges_by_map: Dict[int, Tuple[int, int]] = {}
+    if os.path.exists(MYMAPS_XML_PATH):
+        try:
+            root = ET.parse(MYMAPS_XML_PATH).getroot()
+            for map_node in root.findall("Map"):
+                map_id = parse_int_attr(map_node, ("ID", "MapID"), 0)
+                if map_id <= 0:
+                    continue
+                min_count = max(1, parse_int_attr(map_node, ("MinBeastCnt",), DEFAULT_BATTLE_MONSTER_COUNT))
+                max_count = max(min_count, parse_int_attr(map_node, ("MaxBeastCnt",), min_count))
+                count_ranges_by_map[map_id] = (
+                    min(len(BATTLE_OPPONENT_POSITIONS), min_count),
+                    min(len(BATTLE_OPPONENT_POSITIONS), max_count),
+                )
+                for type_node in map_node.findall("Type"):
+                    type_id = normalize_beast_group_type_id(
+                        parse_int_attr(type_node, ("ID", "TypeID"), 0)
+                    )
+                    levels = parse_int_list_attr(type_node.get("Lv", "") or "")
+                    levels = tuple(level for level in levels if level > 0)
+                    if type_id <= 0 or not levels:
+                        continue
+                    levels_by_map_type[(map_id, type_id)] = levels
+                    levels_by_type.setdefault(type_id, set()).update(levels)
+                    types_by_map.setdefault(map_id, []).append(type_id)
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load map monster levels %s: %s", MYMAPS_XML_PATH, exc)
+
+    _MAP_MONSTER_LEVELS = levels_by_map_type
+    _MONSTER_LEVELS_BY_TYPE = {
+        type_id: tuple(sorted(levels))
+        for type_id, levels in levels_by_type.items()
+        if levels
+    }
+    _MAP_RANDOM_MONSTER_TYPES = {
+        current_map_id: tuple(types)
+        for current_map_id, types in types_by_map.items()
+        if types
+    }
+    _MAP_RANDOM_MONSTER_COUNTS = count_ranges_by_map
+    return _MAP_MONSTER_LEVELS
+
+
+def choose_monster_level(map_id: int, type_id: int, default: int = 1) -> int:
+    levels = get_map_monster_level_values(map_id, type_id)
+    if levels:
+        return choose_from_values(levels, default)
+    fallback_levels = tuple(level for level in get_monster_level_values(type_id) if level > 1)
+    if fallback_levels:
+        return min(fallback_levels)
+    return max(1, int(default))
 
 
 def get_map_monster_spawns(map_id: int) -> Tuple[MapMonsterSpawn, ...]:
@@ -7198,6 +8018,16 @@ def get_map_monster_spawn_map() -> Dict[int, Tuple[MapMonsterSpawn, ...]]:
 
 
 def get_beast_group_monsters(map_id: int, group_id: int) -> Tuple[BeastGroupMonster, ...]:
+    groups = get_beast_group_monster_map()
+    return (
+        groups.get((map_id, group_id))
+        or groups.get((0, group_id))
+        or groups.get((-1, group_id))
+        or ()
+    )
+
+
+def get_exact_beast_group_monsters(map_id: int, group_id: int) -> Tuple[BeastGroupMonster, ...]:
     return get_beast_group_monster_map().get((map_id, group_id), ())
 
 
@@ -7241,7 +8071,19 @@ def parse_beast_group_monster_nodes(group_node: ET.Element) -> Tuple[BeastGroupM
         positions = parse_int_list_attr(type_node.get("Position", "") or "")
         pos_idx = choose_beast_group_position(positions, used_positions)
         used_positions.add(pos_idx)
-        monsters.append(BeastGroupMonster(type_id=type_id, pos_idx=pos_idx))
+        base_levels = parse_int_list_attr(type_node.get("BaseLv", "") or "")
+        monsters.append(
+            BeastGroupMonster(
+                type_id=type_id,
+                pos_idx=pos_idx,
+                level=choose_level_from_range(base_levels, 1),
+                nick=type_node.get("Name") or "",
+                hp_coefficient=max(
+                    1,
+                    parse_int_attr(type_node, ("HPCoefficient",), 1000),
+                ),
+            )
+        )
     return tuple(monsters)
 
 
@@ -7277,16 +8119,97 @@ def get_monster_count_by_group() -> Dict[int, int]:
     return _MONSTER_COUNT_BY_GROUP or {}
 
 
-def create_battle_monsters(type_id: int, count: int) -> List[BattleMonsterState]:
+def should_use_map_random_monsters(group_id: int, refresh_id: int, map_id: int) -> bool:
+    if not get_map_random_monster_types(map_id):
+        return False
+    if group_id == DEFAULT_BATTLE_MONSTER_GROUP_ID:
+        return True
+    if group_id in get_monster_type_by_group():
+        return False
+    return group_id <= 0 or group_id == DEFAULT_BATTLE_MONSTER_GROUP_ID or refresh_id <= 0
+
+
+def create_battle_monster_state(
+    type_id: int,
+    pet_id: int,
+    pos_idx: int,
+    level: int = 1,
+    nick: str = "",
+    hp_coefficient: int = 1000,
+) -> BattleMonsterState:
+    metadata = get_pet_metadata(type_id)
+    monster_level = max(1, min(PET_MAX_LEVEL, int(level)))
+    pet = PetInfo(
+        pet_id=pet_id,
+        type_id=type_id,
+        race=metadata.race,
+        nick=nick or metadata.nick,
+        level=monster_level,
+        status=PET_STATUS_BATTLE,
+        physique=metadata.physique,
+        strength=metadata.strength,
+        endurance=metadata.endurance,
+        quick=metadata.quick,
+        intelligence=metadata.intelligence,
+        earth=metadata.earth,
+        water=metadata.water,
+        fire=metadata.fire,
+        wind=metadata.wind,
+        grow_value=metadata.grow_value,
+    )
+    refresh_pet_derived_stats(pet)
+    hp_max = max(1, pet.hp_max * max(1, int(hp_coefficient)) // 1000)
+    return BattleMonsterState(
+        pet_id=pet_id,
+        type_id=type_id,
+        pos_idx=pos_idx,
+        nick=nick or metadata.nick,
+        level=monster_level,
+        hp=hp_max,
+        hp_max=hp_max,
+        mp=pet.mp_max,
+        mp_max=pet.mp_max,
+    )
+
+
+def choose_random_map_monster_count(map_id: int) -> int:
+    min_count, max_count = get_map_random_monster_count_range(map_id)
+    min_count = max(1, min(len(BATTLE_OPPONENT_POSITIONS), min_count))
+    max_count = max(min_count, min(len(BATTLE_OPPONENT_POSITIONS), max_count))
+    return secrets.randbelow(max_count - min_count + 1) + min_count
+
+
+def create_random_map_battle_monsters(map_id: int) -> List[BattleMonsterState]:
+    type_ids = get_map_random_monster_types(map_id)
+    if not type_ids:
+        return []
+    count = choose_random_map_monster_count(map_id)
+    monsters: List[BattleMonsterState] = []
+    for idx, pos_idx in enumerate(choose_battle_monster_positions(count)):
+        type_id = choose_from_values(type_ids, DEFAULT_BATTLE_MONSTER_TYPE_ID)
+        pet_id = type_id if idx == 0 else type_id + idx * 100000
+        monsters.append(
+            create_battle_monster_state(
+                type_id=type_id,
+                pet_id=pet_id,
+                pos_idx=pos_idx,
+                level=choose_monster_level(map_id, type_id, 1),
+            )
+        )
+    return monsters
+
+
+def create_battle_monsters(type_id: int, count: int, map_id: int = 0) -> List[BattleMonsterState]:
     monsters: List[BattleMonsterState] = []
     position_count = max(1, min(len(BATTLE_OPPONENT_POSITIONS), count))
     for idx, pos_idx in enumerate(choose_battle_monster_positions(position_count)):
+        pet_id = type_id if idx == 0 else type_id + idx * 100000
         monsters.append(
-            BattleMonsterState(
-                pet_id=type_id if idx == 0 else type_id + idx * 100000,
+            create_battle_monster_state(
                 type_id=type_id,
+                pet_id=pet_id,
                 pos_idx=pos_idx,
-                hp=DEFAULT_BATTLE_MONSTER_HP,
+                level=choose_monster_level(map_id, type_id, 1),
             )
         )
     return monsters
@@ -7297,12 +8220,15 @@ def create_battle_monsters_from_beast_group(
 ) -> List[BattleMonsterState]:
     monsters: List[BattleMonsterState] = []
     for idx, group_monster in enumerate(group_monsters[:len(BATTLE_OPPONENT_POSITIONS)]):
+        pet_id = group_monster.type_id if idx == 0 else group_monster.type_id + idx * 100000
         monsters.append(
-            BattleMonsterState(
-                pet_id=group_monster.type_id + idx * 100000,
+            create_battle_monster_state(
                 type_id=group_monster.type_id,
+                pet_id=pet_id,
                 pos_idx=group_monster.pos_idx,
-                hp=DEFAULT_BATTLE_MONSTER_HP,
+                level=group_monster.level,
+                nick=group_monster.nick,
+                hp_coefficient=group_monster.hp_coefficient,
             )
         )
     return monsters
@@ -8076,13 +9002,46 @@ def pack_monster_battle_avatar(
     monster_type_id: int,
     level: int = 1,
     hp: Optional[int] = None,
+    hp_max: Optional[int] = None,
+    mp: Optional[int] = None,
+    mp_max: Optional[int] = None,
+    nick: str = "",
     pet_id: Optional[int] = None,
     pos_idx: int = 0,
 ) -> bytes:
-    hp_max = DEFAULT_BATTLE_MONSTER_HP
-    mp_max = max(10, 10 + level * 2)
+    metadata = get_pet_metadata(monster_type_id)
+    level = max(1, min(PET_MAX_LEVEL, int(level)))
+    if hp_max is None:
+        temp_pet = PetInfo(
+            pet_id=pet_id or monster_type_id,
+            type_id=monster_type_id,
+            race=metadata.race,
+            nick=nick or metadata.nick,
+            level=level,
+            status=PET_STATUS_BATTLE,
+            physique=metadata.physique,
+            strength=metadata.strength,
+            endurance=metadata.endurance,
+            quick=metadata.quick,
+            intelligence=metadata.intelligence,
+            earth=metadata.earth,
+            water=metadata.water,
+            fire=metadata.fire,
+            wind=metadata.wind,
+            grow_value=metadata.grow_value,
+        )
+        refresh_pet_derived_stats(temp_pet)
+        hp_max = temp_pet.hp_max
+        if mp_max is None:
+            mp_max = temp_pet.mp_max
+    hp_max = max(1, int(hp_max))
+    if mp_max is None:
+        mp_max = max(10, 10 + level * 2)
+    mp_max = max(1, int(mp_max))
     if hp is None:
         hp = hp_max
+    if mp is None:
+        mp = mp_max
     if pet_id is None:
         pet_id = monster_type_id
     body = pack_battle_avatar_header(
@@ -8090,28 +9049,30 @@ def pack_monster_battle_avatar(
         pet_id=pet_id,
         pet_type_id=monster_type_id,
         pos_idx=pos_idx,
-        nick="Monster",
+        nick=nick or metadata.nick,
         vip_level=0,
         color=0xFFFFFF,
         level=level,
         hp=max(0, min(hp, hp_max)),
         hp_max=hp_max,
-        mp=mp_max,
+        mp=max(0, min(mp, mp_max)),
         mp_max=mp_max,
         health_level=0,
         change_body_id=0,
         pet_state=0,
-        race=1,
+        race=metadata.race,
         can_catch=True,
-        earth=0,
-        water=0,
-        fire=0,
-        wind=0,
+        earth=metadata.earth,
+        water=metadata.water,
+        fire=metadata.fire,
+        wind=metadata.wind,
         profession=DEFAULT_PROFESSION,
     )
     body += struct.pack(">b", 0)
-    body += struct.pack(">b", 1)
-    body += pack_battle_avatar_skill(1, 1, 1)
+    skills = get_monster_battle_skill_ids(monster_type_id)
+    body += struct.pack(">b", min(len(skills), 127))
+    for skill_id in skills[:127]:
+        body += pack_battle_avatar_skill(skill_id, 1, 1)
     return body
 
 
@@ -8147,6 +9108,51 @@ def chase_damage_ratio(level: int) -> float:
     return 0.7
 
 
+def battle_t_shape_positions(center_pos: int) -> Tuple[int, ...]:
+    return (center_pos,) + BATTLE_T_SHAPE_NEARBY_POSITIONS.get(center_pos, ())
+
+
+def battle_skill_mp_cost(skill_id: int, level: int, job_id: int = 1) -> int:
+    metadata = get_skill_metadata_map().get(skill_id)
+    if metadata is None or not metadata.mp_cost_by_job:
+        return 0
+    mp_cost = metadata.mp_cost_by_job.get(job_id)
+    if mp_cost is None:
+        mp_cost = metadata.mp_cost_by_job.get(1)
+    if mp_cost is None:
+        mp_cost = next(iter(metadata.mp_cost_by_job.values()))
+    mp_a, mp_b = mp_cost
+    return max(0, mp_a + max(0, level - 1) * mp_b)
+
+
+def pohun_mp_reduce_ratio(level: int) -> float:
+    return min(0.5, max(1, level) * 0.05)
+
+
+def battle_percent_reduction(value: int, ratio: float) -> int:
+    current = max(0, int(value))
+    if current <= 0 or ratio <= 0:
+        return 0
+    return min(current, max(1, int(current * ratio)))
+
+
+def bengya_damage_ratio(level: int) -> float:
+    ratios = (1.2, 1.43, 1.68, 1.95, 2.24, 2.55, 2.88, 3.23, 3.6, 4.0)
+    safe_level = max(1, min(10, level))
+    return ratios[safe_level - 1]
+
+
+def magic_skill_fixed_damage(skill_id: int, level: int) -> Optional[int]:
+    safe_level = max(1, min(10, level))
+    if skill_id in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
+        damages = (50, 62, 74, 86, 98, 110, 122, 134, 146, 158)
+    elif skill_id in BATTLE_ALL_MAGIC_SKILL_IDS:
+        damages = (25, 33, 41, 49, 57, 65, 73, 81, 89, 97)
+    else:
+        return None
+    return damages[safe_level - 1]
+
+
 def pack_battle_action_loop(result: BattleActionLoopResult) -> bytes:
     action_type = result.display_action_type or result.action_type
     return struct.pack(
@@ -8171,20 +9177,25 @@ def pack_battle_action_loop(result: BattleActionLoopResult) -> bytes:
 
 
 def pack_battle_round_action_list(results: List[BattleActionResult]) -> bytes:
-    actions: List[Tuple[int, Tuple[BattleActionLoopResult, ...]]] = []
+    actions: List[Tuple[int, Tuple[BattleActionLoopResult, ...], int, int]] = []
     seq = 1
     for result in results:
         if not result.loops:
             continue
         if result.split_loops_as_same_sequence:
-            for loop in result.loops:
-                actions.append((seq, (loop,)))
+            for loop_idx, loop in enumerate(result.loops):
+                actions.append((
+                    seq,
+                    (loop,),
+                    result.actor_hp_change if loop_idx == 0 else 0,
+                    result.actor_mp_change if loop_idx == 0 else 0,
+                ))
         else:
-            actions.append((seq, result.loops))
+            actions.append((seq, result.loops, result.actor_hp_change, result.actor_mp_change))
         seq += 1
 
     body = struct.pack(">I", len(actions))
-    for action_seq, loops in actions:
+    for action_seq, loops, actor_hp_change, actor_mp_change in actions:
         first_loop = loops[0]
         body += struct.pack(
             ">IIIIIiiiIIhH",
@@ -8194,8 +9205,8 @@ def pack_battle_round_action_list(results: List[BattleActionResult]) -> bytes:
             0,
             0,
             0,
-            0,
-            0,
+            protocol_short(actor_hp_change),
+            protocol_short(actor_mp_change),
             0,
             0,
             0,
