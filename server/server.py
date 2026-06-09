@@ -6,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import struct
+import sys
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -17,6 +18,18 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def server_path(*parts: str) -> str:
     return os.path.join(BASE_DIR, *parts)
+
+
+def runtime_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return BASE_DIR
+
+
+def default_db_path() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.join(runtime_dir(), "server", "data.sqlite3")
+    return os.path.join(runtime_dir(), "data.sqlite3")
 
 
 def server_res_path(*parts: str) -> str:
@@ -1860,7 +1873,7 @@ class HeroLoginServer:
         port: int,
         game_ip: str,
         game_port: int,
-        db_path: str = server_path("data.sqlite3"),
+        db_path: str = default_db_path(),
     ):
         self.host = host
         self.port = port
@@ -9853,7 +9866,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--game-port", type=int, default=8989)
     parser.add_argument(
         "--db",
-        default=os.environ.get("MOER_DB", server_path("data.sqlite3")),
+        default=os.environ.get("MOER_DB", default_db_path()),
         help="sqlite database path for persisted role, task, item, and equip data",
     )
     parser.add_argument("--log-level", default=os.environ.get("LOG_LEVEL", "INFO"))
