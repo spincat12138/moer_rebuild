@@ -12,10 +12,11 @@
 
 ## 关键入口
 
-- 服务端协议处理：`server.py`
+- 服务端协议处理：`server/server.py`
 - 数据库访问：`ServerDatabase`
-- 可教授人物技能来源：`res/config/npcSkills.xml`
-- 技能静态配置：`decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
+- 可教授人物技能来源：`server/res/config/npcSkills.xml`
+- 技能静态配置资料：`decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
+- 服务端技能静态配置副本：`server/decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
 - 技能配置反编译依据：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/config/SkillXMLConfig.pcode`
 - 职业位掩码依据：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/type/ProfessionType.pcode`
 - 位判断依据：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/utils/Utils.pcode`
@@ -218,16 +219,16 @@ Job ID=4 PhaseLevel=2 2 2 2 2 2
 
 ## 验证建议
 
-修改 `server.py` 后至少运行：
+修改 `server/server.py` 后至少运行：
 
 ```powershell
-python -m py_compile server.py
+python -m py_compile server/server.py
 ```
 
 涉及技能等级上限时，至少用只读脚本检查：
 
 ```powershell
-python -c "import server; print(server.skill_phase_levels(102, 1)); print(server.skill_phase_levels(102, 2)); print(server.role_skill_base_exp(102))"
+python -c "import runpy; ns = runpy.run_path('server/server.py'); print(ns['skill_phase_levels'](102, 1)); print(ns['skill_phase_levels'](102, 2)); print(ns['role_skill_base_exp'](102))"
 ```
 
 期望结果：
@@ -238,4 +239,4 @@ python -c "import server; print(server.skill_phase_levels(102, 1)); print(server
 1800
 ```
 
-涉及真实数据库补数据前，先确认目标用户 ID，并确保没有活动服务端锁住 `data.sqlite3`。不要删除用户手动写入的人物技能、宠物技能或经验树数据。
+涉及真实数据库补数据前，先确认目标用户 ID，并确保没有活动服务端锁住 `server/data.sqlite3`。不要删除用户手动写入的人物技能、宠物技能或经验树数据。

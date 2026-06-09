@@ -336,7 +336,7 @@
 	</Grp>
 	<Grp ID="2010" MapID="21704" GrpType="3" Bgm="FT_BGM-003.mp3">
 		<Type ID="2010" BaseLv="40 40" Position="5" Name="伊影" HPCoefficient="3000" MPCoefficient="3000" Rpoison="10" Rlithification="10" Rlethargy="10" Rcurse="10" Rconfusion="10" Roblivion="10"/>
-		<Type ID="100025" BaseLv="38 38" Position="1 2 3 4" Name="黑魅鬼脸箱" HPCoefficient="1000" MPCoefficient="1000" />
+		<Type ID="100025" BaseLv="38 38" Position="0 1 2 3 4" Name="黑魅鬼脸箱" HPCoefficient="1000" MPCoefficient="1000" />
 		<Type ID="100026" BaseLv="38 38" Position="6 7 8 9" Name="白魅鬼脸箱" HPCoefficient="1000" MPCoefficient="1000" />
 	</Grp>
 	<Grp ID="2011" MapID="11501" Bgm="FT_BGM-003.mp3">
@@ -1363,6 +1363,5 @@
 	</RefreshGrp>
 	-->
 </BeastGrps>
-
 
 

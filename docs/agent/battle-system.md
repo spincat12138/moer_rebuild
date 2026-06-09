@@ -7,22 +7,25 @@
 - 进入战斗、地图怪物、战斗区/非战斗区。
 - `1304/1305/1306/1307/1308/1310/1311/1313/1317/1318/1319/1338/1339/1350/1351` 协议。
 - 战斗站位、目标选择、自动战斗、逃跑、防御、恢复类技能、追击、多怪战斗。
-- `res/config/mapArea.xml`、`res/config/monsters.xml`、`BattleActionListConfig`、`SkillXMLConfig`。
+- `server/res/config/mapArea.xml`、`server/res/config/monsters.xml`、`BattleActionListConfig`、`SkillXMLConfig`。
 
 本文记录本轮战斗系统补全后的事实来源、协议约定和验证方式。修改战斗前仍应先查客户端反编译代码，不要凭现象猜包体字段。
 
 ## 关键入口
 
-- 服务端协议处理：`server.py`
+- 服务端协议处理：`server/server.py`
 - 客户端战斗管理：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/BattleManager.as`
 - 客户端动作播放：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/actionPlayBack/BattleActionManager.as`
 - 动作阶段处理：`decompiled/battle_module_as3/scripts/com/mole2/module/battle/manager/actionPlayBack/ActionPlayBackProcessor.as`
 - 战斗命令发送：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/battle/BattleProgressManager.pcode`
 - 协议号：`decompiled/ClientCoreDLL_pcode/scripts/com/mole2/core/net/CommandID.pcode`
-- 战斗动作配置：`decompiled/ClientCoreDLL_binary/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin`
-- 人物/宠物技能配置：`decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
-- 地图怪物配置：`res/config/monsters.xml`
-- 战斗区/非战斗区配置：`res/config/mapArea.xml`
+- 战斗动作配置资料：`decompiled/ClientCoreDLL_binary/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin`
+- 人物/宠物技能配置资料：`decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
+- 服务端战斗动作配置副本：`server/decompiled/ClientCoreDLL_binary/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin`
+- 服务端技能配置副本：`server/decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin`
+- 服务端地图怪物配置：`server/res/config/monsters.xml`
+- 客户端地图怪物配置：`client/res/config/monsters.xml`
+- 战斗区/非战斗区配置：`server/res/config/mapArea.xml`，客户端副本为 `client/res/config/mapArea.xml`
 
 ## 协议事实
 
@@ -39,7 +42,7 @@ skillLevel:uint
 服务端处理位置：
 
 ```text
-server.py:handle_battle_set_skill_level
+server/server.py:handle_battle_set_skill_level
 ```
 
 规则：
@@ -129,12 +132,19 @@ DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS
 
 ## 站位约定
 
-己方站位：
+战斗站位不能按简单的 `0 1 2 3 4 / 5 6 7 8 9` 横排理解。客户端 `BattleFieldPosConfig.getNearByThreePosIdx(posIdx)` 使用的视觉排列是：
+
+```text
+前排: 3   1   0   2   4
+后排: 8   6   5   7   9
+```
+
+单人战斗己方常用站位：
 
 - 主战宠：前排中间，`posIdx = 0`
-- 辅助宠左：前排左，`posIdx = 2`
-- 辅助宠右：前排右，`posIdx = 1`
 - 人物：后排中间，`posIdx = 5`
+- 第一助战宠：前排右侧，`posIdx = 1`
+- 第二助战宠：前排左侧，`posIdx = 2`
 
 敌方怪物：
 
@@ -142,12 +152,44 @@ DEFAULT_BATTLE_ROUND_SYNC_DELAY_SECONDS
 - 目标选择按 `aptPos` 匹配怪物 `posIdx`。
 - 如果目标无效、死亡或没有目标，默认选第一个存活怪物。
 
+### T 型范围
+
+T 型法术范围以客户端表为准。服务端应先取“当前选中的目标位 + 该目标位的相邻 T 位”，再按实际存在且存活的单位过滤目标；不要把不存在的位置补成其它单位，也不要按普通横排邻接推导。
+
+服务端对应常量：
+
+```text
+BATTLE_T_SHAPE_NEARBY_POSITIONS
+```
+
+范围表：
+
+```text
+0 -> 1,2,5
+1 -> 3,0,6
+2 -> 0,4,7
+3 -> 1,8
+4 -> 2,9
+5 -> 6,7,0
+6 -> 8,5,1
+7 -> 5,9,2
+8 -> 6,3
+9 -> 7,4
+```
+
+示例：
+
+- 选择 `0` 时，理论命中 `0,1,2,5`；单人战斗己方四个常用位置都存在时会全部受击。
+- 选择 `1` 时，理论命中 `1,3,0,6`；单人战斗己方通常只有 `1,0` 存在，因此只命中 `1,0`。
+- 选择 `2` 时，理论命中 `2,0,4,7`；单人战斗己方通常只有 `2,0` 存在，因此只命中 `2,0`。
+- 选择 `5` 时，理论命中 `5,6,7,0`；单人战斗己方通常只有 `5,0` 存在，因此只命中 `5,0`。
+
 ## 地图怪物
 
 地图怪物来源：
 
 ```text
-res/config/monsters.xml
+server/res/config/monsters.xml
 ```
 
 规则：
@@ -212,8 +254,8 @@ aptPos = -1
 相关来源：
 
 ```text
-src/ClientCoreDLL/binaryData/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin
-src/ClientCoreDLL/binaryData/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin
+server/decompiled/ClientCoreDLL_binary/157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin
+server/decompiled/ClientCoreDLL_binary/196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin
 ```
 
 客户端配置要点：
@@ -225,9 +267,9 @@ src/ClientCoreDLL/binaryData/196_com.mole2.core.config.BattleActionListConfig_ac
 服务端处理位置：
 
 ```text
-server.py:resolve_douqi_battle_action
-server.py:douqi_target_count
-server.py:pack_battle_round_action_list
+server/server.py:resolve_douqi_battle_action
+server/server.py:douqi_target_count
+server/server.py:pack_battle_round_action_list
 ```
 
 目标数量规则：
@@ -288,10 +330,10 @@ DEFAULT_BATTLE_MONSTER_HP
 
 ## 已验证过的冒烟点
 
-修改 `server.py` 后至少运行：
+修改 `server/server.py` 后至少运行：
 
 ```text
-python -m py_compile server.py
+python -m py_compile server/server.py
 ```
 
 本轮已做过的协议级冒烟包括：
@@ -329,7 +371,7 @@ python -m py_compile server.py
 
 ### 服务端等待逻辑
 
-位置：`server.py`
+位置：`server/server.py`
 
 相关常量：
 
@@ -380,8 +422,8 @@ decompiled/battle_module_as3/scripts/com/mole2/module/battle/model/AvatarModel.a
 运行 SWF：
 
 ```text
-module/com/mole2/module/battle/battle.swf
-module/com/mole2/module/app/battle/battle.swf
+client/module/com/mole2/module/battle/battle.swf
+client/module/com/mole2/module/app/battle/battle.swf
 ```
 
 客户端现在使用播放状态门闩，不再使用固定 `800ms + 1000ms` 兜底：
@@ -416,13 +458,13 @@ Copy-Item -LiteralPath 'decompiled\battle_module_as3\scripts\com\mole2\module\ba
 
 ```powershell
 tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
-  module\com\mole2\module\battle\battle.swf `
-  module\com\mole2\module\battle\battle.codex-test.swf `
+  client\module\com\mole2\module\battle\battle.swf `
+  client\module\com\mole2\module\battle\battle.codex-test.swf `
   decompiled\battle_module_as3\scripts
 
 tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
-  module\com\mole2\module\app\battle\battle.swf `
-  module\com\mole2\module\app\battle\battle.codex-test.swf `
+  client\module\com\mole2\module\app\battle\battle.swf `
+  client\module\com\mole2\module\app\battle\battle.codex-test.swf `
   decompiled\battle_module_as3\scripts
 ```
 
@@ -430,10 +472,10 @@ tools\ffdec\ffdec-cli.exe -onerror abort -importScript `
 
 ```powershell
 tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\battle-test-export `
-  module\com\mole2\module\battle\battle.codex-test.swf
+  client\module\com\mole2\module\battle\battle.codex-test.swf
 
 tools\ffdec\ffdec-cli.exe -onerror ignore -export script tmp\app-battle-test-export `
-  module\com\mole2\module\app\battle\battle.codex-test.swf
+  client\module\com\mole2\module\app\battle\battle.codex-test.swf
 
 rg -n "ROUND_PLAY_DONE_DELAY_MS|BEGIN_USER_OPERATION_DELAY_MS" tmp
 rg -n "battlePresentationBusy|checkBattlePresentationDone|beginBattleMotion|beginFlyObject" tmp

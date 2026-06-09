@@ -16,10 +16,10 @@
 ## 关键入口
 
 - 商城模块源码：`src/as3-mall-skin/com/mole2/module/app/MallModule.as`
-- 客户端商城模块：`module/com/mole2/module/app/MallModule.swf`
+- 客户端商城模块：`client/module/com/mole2/module/app/MallModule.swf`
 - 原版商城皮肤：`build/skin/MallModule.original-skin.swf`
 - 主工具栏入口逻辑：`decompiled/ClientAppDLL*/scripts/com/mole2/app/toolBar/MainToolBar.as`
-- 服务端商城协议处理：`server.py`
+- 服务端商城协议处理：`server/server.py`
 - Flex 编译器：`tools/flex_sdk_4.6/bin/mxmlc.exe`
 - FFDEC：`tools\ffdec\ffdec-cli.exe`
 
@@ -30,7 +30,7 @@
   - `build/swc-from-swf/TaomeeLibraryDLL.swc`
   - `build/swc-from-swf/ClientCoreDLL.swc`
 - 编译后必须用 FFDEC `-decompress` 转成 `FWS` 再覆盖客户端模块，否则 Flash 客户端兼容性可能出问题。
-- 覆盖 `module/com/mole2/module/app/MallModule.swf` 前，必须在同目录 `backup/` 子目录中保留时间戳备份。
+- 覆盖 `client/module/com/mole2/module/app/MallModule.swf` 前，必须在同目录 `backup/` 子目录中保留时间戳备份。
 - 当前嵌入或复用的关键皮肤符号：
   - `mallPanel`
   - `mallIconPanel`
@@ -43,7 +43,7 @@
 
 商城商品的 `MerchandiseID` 可能是正式商品 ID，也可能直接是装备或物品 ID。
 
-图标加载不能只拼 `res/items/cloth/icon/{id}.swf`，应优先尝试：
+图标加载不能只拼客户端资源 `client/res/items/cloth/icon/{id}.swf` 对应的运行路径，代码中应优先尝试：
 
 1. `ResourceUrl.getItemUrl(itemId)`
 2. `ResourceUrl.getCommodityShowUrl(commodityId)`
@@ -51,7 +51,7 @@
 4. `res/items/cloth/icon/{id}.swf`
 5. `res/items/collection/icon/{id}.swf`
 
-已知例子：`苍纹手甲 140103` 的真实图标资源来自装备配置 `ResID=130110`，路径是 `res/items/cloth/icon/130110.swf`。
+已知例子：`苍纹手甲 140103` 的真实图标资源来自装备配置 `ResID=130110`，客户端文件路径是 `client/res/items/cloth/icon/130110.swf`。
 
 ## 购买确认规则
 
@@ -74,7 +74,7 @@
 - `GET_MALL_ITEMINFO = 3202`
 - `BUY_MALL_ITEM = 3203`
 
-`server.py` 中的 `handle_buy_mall_item` 必须兼容两种请求格式：
+`server/server.py` 中的 `handle_buy_mall_item` 必须兼容两种请求格式：
 
 - 原版格式：32 字节占位 + `uint` 商品 ID + `ushort` 数量
 - 旧测试格式：`uint` 商品 ID + `uint` 数量
@@ -89,8 +89,8 @@
 
 ## 商城入口规则
 
-- 商城入口图标不在 `MallModule.swf`，而在 `dll/ClientAppDLL.swf` 的主工具栏逻辑中。
-- 修改商城入口位置时，只改 `ClientAppDLL.swf` 中工具栏按钮坐标和点击入口，不要改 `MallModule.swf`。
+- 商城入口图标不在 `MallModule.swf`，而在 `client/dll/ClientAppDLL.swf` 的主工具栏逻辑中。
+- 修改商城入口位置时，只改 `client/dll/ClientAppDLL.swf` 中工具栏按钮坐标和点击入口，不要改 `client/module/com/mole2/module/app/MallModule.swf`。
 - 商城入口点击逻辑应调用 `UIApplyManager.showPanel("MallModule")`。
 - 已修复过商城入口位置，将商城按钮移动到右下角时间按钮上方，避免落在左下角不可点击区域。
 
@@ -109,6 +109,6 @@
 - 图标可点击。
 - 点击后至少会触发商城打开流程并发送 `3200 GET_MALL_MONEY`。
 
-修改 `server.py` 中商城协议后至少运行：
+修改 `server/server.py` 中商城协议后至少运行：
 
-- `python -m py_compile server.py`
+- `python -m py_compile server/server.py`

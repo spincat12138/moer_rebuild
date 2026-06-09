@@ -16,20 +16,22 @@
 
 ## 关键入口
 
-- 服务端协议处理：`server.py`
+- 服务端协议处理：`server/server.py`
 - 数据库访问：`ServerDatabase`
 - 协议命令号：`decompiled\ClientCoreDLL_pcode\scripts\com\mole2\core\net\CommandID.pcode`
 - 宠物信息结构：`decompiled\ClientCoreDLL\scripts\com\mole2\core\info\PetInfo.as`
 - 宠物仓库简表结构：`decompiled\ClientCoreDLL\scripts\com\mole2\core\info\PetStorehouseInfo.as`
 - 宠物管理器：`decompiled\ClientCoreDLL\scripts\com\mole2\core\manager\PetsManager.as`
-- 宠物仓库模块：`module\com\mole2\module\app\PetStorehouseShowModule.swf`
+- 宠物仓库模块：`client\module\com\mole2\module\app\PetStorehouseShowModule.swf`
 - 房屋管理器：`decompiled\verify_core_mallconfig_current\scripts\com\mole2\core\manager\HouseManager.as`
 - 经验树模块源码导出目录：
   - `decompiled\ExpTreeModule_as3`
   - `decompiled\MatureExperienceModule_as3`
   - `decompiled\MatureExperiencePanelModule_as3`
-- 宠物静态配置 XML：`decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin`
-- 等级经验 XML：`decompiled\ClientCoreDLL_binary\172_com.mole2.core.config.xml.LevelExp_expXmlCls_com.mole2.core.config.xml.LevelExp_expXmlCls.bin`
+- 宠物静态配置资料：`decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin`
+- 等级经验资料：`decompiled\ClientCoreDLL_binary\172_com.mole2.core.config.xml.LevelExp_expXmlCls_com.mole2.core.config.xml.LevelExp_expXmlCls.bin`
+- 服务端宠物静态配置副本：`server\decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin`
+- 服务端等级经验副本：`server\decompiled\ClientCoreDLL_binary\172_com.mole2.core.config.xml.LevelExp_expXmlCls_com.mole2.core.config.xml.LevelExp_expXmlCls.bin`
 
 ## 数据库事实来源
 
@@ -61,7 +63,7 @@
 宠物名字、种族、偏向、属性相性、种族基数、捕捉地点、描述等静态资料，以客户端内置 `PetXMLConfig` XML 为准：
 
 ```text
-decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
+server\decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
 ```
 
 不要在服务端按宠物 ID 手写名字、种族、物理/魔法偏向或五项成长系数；需要这些资料时，应解析该 XML 的 `Type` 节点。
@@ -216,7 +218,7 @@ petID:uint
 配置来源：
 
 ```text
-decompiled/ClientCoreDLL_binary/169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
+server/decompiled/ClientCoreDLL_binary/169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin
 ```
 
 客户端显示映射：
@@ -328,7 +330,7 @@ PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
   - `grow_value += 25`
   - 重算派生属性
 
-等级限制、最大转生次数和错误码在 `server.py` 常量与 handler 中维护。修改时注意不要清掉数据库里已有技能。
+等级限制、最大转生次数和错误码在 `server/server.py` 常量与 handler 中维护。修改时注意不要清掉数据库里已有技能。
 
 ## 经验树协议
 
@@ -428,15 +430,15 @@ getPetExpBy(lv, reincarnationTime) =
 6. 修改后至少运行：
 
 ```powershell
-python -m py_compile server.py
+python -m py_compile server/server.py
 ```
 
 ## 验证建议
 
-修改 `server.py` 后至少验证：
+修改 `server/server.py` 后至少验证：
 
-- `python -m py_compile server.py`
-- 用临时 SQLite 冒烟，不要污染真实 `data.sqlite3`。
+- `python -m py_compile server/server.py`
+- 用临时 SQLite 冒烟，不要污染真实 `server/data.sqlite3`。
 - 对宠物配点，至少检查：
   - `total_pet_attr_points_for_level(1) == 0`
   - `total_pet_attr_points_for_level(99) == 98`
