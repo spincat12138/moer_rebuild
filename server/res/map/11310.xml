@@ -1,0 +1,30 @@
+<!--训练房-->
+<map name="aaa" type="0" comment="aaa" sound="BGM-007.mp3">
+
+	<transport intPos="360,308">
+		<node id="1" pos="71,290" targetMapId="11215" targetTransPortId="3"/> 
+	</transport>
+
+	<object>
+		<node id="1" type="TransPort" res="MC_door_0" transPortId="1"/>
+	</object>
+
+	<npc>
+		<!-- type:根据TYPE值来判断，随机：0，等级：1，亲密度：2 -->
+		<!-- 等级：1，亲密度：2 要与动作对应 用 "$" 分开-->
+		<node id="70" type="NPC" res="MC_npc_70" level="contentLevel" fun="" taskType="0" action="1" needLevel="" needKind=""/>
+		<node id="11" type="NPC" res="target_2"  action="1" />
+
+	</npc>
+	
+	<actions>
+		<proAction npcID="70" id="1" type="0" answer="进入训练！$摩尔勇士万岁！" to="a10$o" colorID="1$0">
+			<des>
+				<![CDATA[1#你也是来训练的吗？记得下手轻一点，假人的维护很麻烦的哦~]]>
+			</des>
+		</proAction>
+		<proAction id="10" type="5" fightID="3520" />			
+		<proAction id="11" type="5" fightID="3518" />			
+		<proAction id="12" type="5" fightID="3519" />			
+	</actions>
+</map>

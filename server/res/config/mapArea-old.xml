@@ -1,0 +1,171 @@
+<!--
+地图ID中标示 是否战斗区域为第0位（从0开始，从左到右）,标示方法为1非战斗区，大于为战斗区域 
+
+area:区域节点，表示在二级地图上可见的区域ICON,主要是非战斗区域ICON, 
+		id: 区域ID, 定义了一个大陆 所有区域
+		IDS: 实际地图ID中的区域ID与 真正区域ID的对应关系， 我们的地图ID中第2位（从0开始，从左到右），可以表示该地图与其所在的区域ID的关系, 
+		       如11302和11202第三位分别为3,2，它们IDS对应的区域ID为3，所以这两个地图都属于2区域
+		name 区域名称
+		Desc ，区域描述
+		areaIcon 区域ICON
+		magicTransPos: 魔法传送石头传送 表示两个区域之间可以传送的具体位置，
+		magicTransMap 魔法传送石头传送 表示两个区域之间传送 的地图ID
+		magicIcon  魔法传送石头传送 两个区域之间传送点上显示传送工具素材ICON
+		
+		defalutFlyBirdPos 陆行鸟传送 表示两个区域之间可以传送的具体位置，
+		defalutFlyBirdMap 陆行鸟传送 表示两个区域之间传送 的地图ID
+		birdIcon 陆行鸟传送 两个区域之间传送点上显示传送工具素材ICON
+		
+		TipsType: 区域ICON上显示的tips类型，表示区域中可用的传送工具
+		TipsType:按位运算 
+			-1: 2级地图上战斗区tips 如：风之洞穴ICON
+			第一位： 鸟，
+			第二位：石头，
+			第三位：船
+			
+node 地图ICON节点 表示在制定区域中的地图ICON
+	 ID： 三级地图上显示ICON的地图ID，
+	 Name: 三级地图上显示ICON的地图名称，（程序未用，可忽略）
+	 NearMapList： 三级地图上显示ICON的地图ID的附近地图ID列表，
+	 Near：  三级地图上显示ICON的地图ID的附近地图名称列表，（地图名称会统一去maps.xml里地图名称，此属性可以忽略）
+	 InitJumpPos： 点击 三级地图上显示ICON的地图ID 会跳到改地图的具体位置的坐标，点的xy以逗号分隔
+	 InitJumpPos： 在任务提示模式下 点击 三级地图上显示ICON的地图ID 会跳到改地图的具体位置的坐标，点的xy以逗号分隔
+	 Desc: 在任务提示模式下 ,任务提示tips上显示的文本
+	 
+BossLevel：对于战斗区 区域ICON或地图ICON的Tips上显示怪物等级信息；
+ItemIDs:对于战斗区 区域ICON或地图ICON的Tips上显可以采集物品信息； 
+items : 对应ItemIDs的物品名称 
+-->
+
+<Areas>
+	<Area ID="1" IDS="1" Name="吉普豆村"  
+		  Desc="吉普豆唯一产出地，有着为各地摩尔提供新鲜特大土豆的神圣使命！" 
+		  areaIcon="area_1" 
+		  magicTransPos="625,288" 
+		  magicIcon="magic_1" 
+		  magicTransMap="11103" 
+		  TipsType="2" />
+	
+	<Area ID="2"  IDS="2,3"  Name="摩尔王国"  
+			Desc="令人向往的摩尔城堡和各大协会所在地。汇集各地优秀人才和丰富物资，引领各种新潮流。是摩尔们交流技艺魔法、精灵研究的繁荣城邦。"
+			 exitPos="323,982" 
+			 defalutFlyBirdPos="580,658" 
+			 defalutFlyBirdMap="11201" 
+			 areaIcon="area_2" 
+			 birdIcon="bird_2" 
+			 bean="0, 0, 0, 200, 0, 200" 
+			 path="0|0|0|1,2,3,4,5,6|0|1,2,3,7,8,9,10,11" 
+			 magicTransPos="119,637" 
+			 magicIcon="magic_2"  
+			 magicTransMap="11204" 
+			 TipsType="3" >
+			 
+		<!--城镇区域--> 
+		<node ID="11201"  MapID="11201" NearMapList="11206|11213" InitJumpPos="391,794" TaskInitJumpPos="391,794" />
+		<node ID="11202"  MapID="11202" NearMapList="11209|11210" InitJumpPos="703,383"  TaskInitJumpPos="703,383" />
+		<node ID="11203"  MapID="11203" NearMapList="11217|11218" InitJumpPos="714,412" TaskInitJumpPos="714,412" />
+		<node ID="11205"  MapID="11205" NearMapList="11214" InitJumpPos="957,437"  TaskInitJumpPos="957,437" />
+		<node ID="11204"  MapID="11204" NearMapList="11204" InitJumpPos="389,473"  TaskInitJumpPos="389,473" />
+		<node ID="11220"  MapID="11220" NearMapList="21202|21203|21204|21205|21206|21211" InitJumpPos="457,294"  TaskInitJumpPos="457,294" />
+		<node ID="11301"  MapID="11301" NearMapList="11301" InitJumpPos="784,585" TaskInitJumpPos="784,585" Desc="美好的绿色花园，面向全王国公民开放。" />
+		<node ID="11302"  MapID="11302" NearMapList="11307" InitJumpPos="801,502" TaskInitJumpPos="801,502" />
+		<node ID="11307"  MapID="11307" NearMapList="11302" InitJumpPos="378,469" TaskInitJumpPos="378,469" />
+		<node ID="11303"  MapID="11303" InitJumpPos="385,328"  TaskInitJumpPos="385,328"  Desc="导师：瑞凌 技能学习"/>
+		<node ID="11304"  MapID="11304" InitJumpPos="418,325"   TaskInitJumpPos="418,325" Desc="导师：彼得 技能学习" />	
+		<node ID="11305" MapID="11305" InitJumpPos="380,334"  TaskInitJumpPos="380,334" Desc="导师：杰森 技能学习" />		
+		<node ID="11306" MapID="11306" InitJumpPos="422,338"  TaskInitJumpPos="422,338" Desc="导师：休一 技能学习" />		
+		<node ID="11206" MapID="11206" InitJumpPos="363,425"  TaskInitJumpPos="363,425" Desc="也是皮克司的家" />				
+		<node ID="11207" MapID="11207" NearMapList="11208" InitJumpPos="505,350"  TaskInitJumpPos="505,350" />				
+		<node ID="11218" MapID="11218" NearMapList="11219" InitJumpPos="645,421"  TaskInitJumpPos="645,421" />
+		<node ID="11217" MapID="11217" InitJumpPos="389,453"  TaskInitJumpPos="389,453" Desc="传教士协会&lt;br/&gt;导师：温蒂 技能学习" />
+		<node ID="11209" MapID="11209" InitJumpPos="286,368"  TaskInitJumpPos="286,368" />
+		<node ID="11210" MapID="11210" InitJumpPos="414,335"  TaskInitJumpPos="414,335" />
+		<node ID="11213" MapID="11213" InitJumpPos="419,267"  TaskInitJumpPos="419,267" />
+		<node ID="11214" MapID="11214" InitJumpPos="522,375"  TaskInitJumpPos="522,375" Desc="协会会长：莓可&lt;br/&gt;精灵技能学习" />
+		 
+		<!-- 战斗区-->
+		<node ID="21301"  MapID="21301" BossLevel="3-4" ItemIDs="150003 170001 170002"  InitJumpPos="804,264" TaskInitJumpPos="804,264" BeatsName="7"/>
+		<node ID="21302"  MapID="21302" BossLevel="5-8" ItemIDs="150005 170003" BeatsName="7 8"/>
+		<node ID="21303"  MapID="21303" BossLevel="8-11" ItemIDs="150005 170003 170002" BeatsName="2002 8 9" />
+		<node ID="21304"  MapID="21304" BossLevel="9-12" items="？？？" BeatsName="8 9" />
+		<node ID="21305"  MapID="21305" BossLevel="10-13" ItemIDs="150007 170005" BeatsName="7 10" />
+		<node ID="21306"  MapID="21306" BossLevel="12-14" ItemIDs="150007 170005 170002" BeatsName="10 11"/>
+		<node ID="21307"  MapID="21307" BossLevel="10-13" items="？？？" BeatsName="11 12" />
+		<node ID="21308"  MapID="21308" BossLevel="22-24" items="？？？" BeatsName="？？？" />
+		<node ID="21309"  MapID="21309" BossLevel="25-28" items="？？？" BeatsName="？？？" />
+		<node ID="21310"  MapID="21310" BossLevel="14-17" ItemIDs="150009 170007" BeatsName="7 15"/>
+		<node ID="21311"  MapID="21311" BossLevel="17-19" ItemIDs="150009 170007" BeatsName="15 16" />
+		<node ID="21312"  MapID="21312" BossLevel="19-22" items="？？？" BeatsName="15 16" />
+		<node ID="21313"  MapID="21313" BossLevel="？？？" items="？？？" BeatsName="？？？"/>
+		<node ID="21314"  MapID="21314" BossLevel="？？？" items="？？？" BeatsName="？？？"/>
+		<node ID="21315"  MapID="21315" BossLevel="？？？" items="？？？" BeatsName="？？？"/>
+	</Area> 
+			
+	<Area ID="4"  IDS="4" Name="麦田村"  Desc="种植了大量黄金麦的宁静的田园村庄。为城区摩尔提供的优质黄金小麦是制作特级面包的必要原料！"
+		  exitPos="175,905" 
+		  defalutFlyBirdPos="239,600" 
+		  defalutFlyBirdMap="11401"  
+		  areaIcon="area_4" 
+		  birdIcon="bird_4" 
+		  bean="0, 200, 0, 0, 0, 200"
+		  path="0|6,5,4,3,2,1|0|0|0|6,5,4,3,7,8,9,10,11" 
+		  TipsType="1" >
+			 
+		<node ID="11401"  MapID="11401" NearMapList="11402|11404|11405" InitJumpPos="500,450"/>
+		<node ID="11402"  MapID="11402" NearMapList="11406|11407" InitJumpPos="450,360"/>
+		<node ID="11403"  MapID="11403" NearMapList="11401" InitJumpPos="325,342"/>
+		<node ID="11404"  MapID="11404" NearMapList="11401" InitJumpPos="510,360"/>	
+		<node ID="11405"  MapID="11405" NearMapList="11401" InitJumpPos="342,376"/>
+		<node ID="11406"  MapID="11406" NearMapList="11402" InitJumpPos="490,324"/>	
+		<node ID="11407"  MapID="11407" NearMapList="11402" InitJumpPos="574,283"/>	
+		<node ID="21303"  MapID="21303" NearMapList="21303" InitJumpPos="1522,485" BossLevel="8-11" ItemIDs="150005 170003 170002" BeatsName="2002 8 9"/>	
+		<node ID="21401"  MapID="21401" NearMapList="21401|21402" BossLevel="10-12" ItemIDs="170002 170004" BeatsName="21 22" InitJumpPos="175,945"/> 
+	</Area>
+	
+	<Area ID="5" IDS="5"  Name="风之洞穴" Desc="长年吹出呼呼大风的神秘矿洞" 
+		  areaIcon="area_5" 
+		  TipsType="-1"  
+		  BossLevel="22-26" 
+		  ItemIDs="170004 170006 170008" 
+		  items="铁 铝 银">
+		  
+		<node ID="21501"  MapID="21501" BeatsName="23 24"/>
+		<node ID="21502"  MapID="21502" BeatsName="23 24"/>
+		<node ID="21503"  MapID="21503" BeatsName="23 24"/> 
+	</Area>
+		
+	<Area  ID="6" IDS="6"  Name="弗雷基港"  Desc="格历尔大陆唯一的出海港口。发达的航运贸易，来自其它大陆奇装异服的旅行者和新奇的玩意令人眼界大开。" 
+		   exitPos="150,354" 
+		   defalutFlyBirdPos="220,357" 
+		   defalutFlyBirdMap="11603" 
+		   areaIcon="area_6" 
+		   birdIcon="bird_6" 
+		   bean="0, 200, 0, 200, 0, 0"
+		   path="0|11,10,9,8,7,3,2,1|0|11,10,9,8,7,3,4,5,6|0|0" TipsType="1" >
+		 
+		<node ID="21306" MapID="21306" NearMapList="21306" InitJumpPos="414,997" TaskInitJumpPos="414,997" BossLevel="12-14" ItemIDs="150007 170005 170002" BeatsName="10 11"/>
+		<node ID="11603" Name="弗雷基广场" MapID="11603" NearMapList="11602" InitJumpPos="1009,801" TaskInitJumpPos="1348,590" />
+		<node ID="1"  Name="安德鲁铁匠铺" MapID="11603" NearMapList="11602|11603"  InitJumpPos="537,804" />
+		<node ID="11602"  MapID="11602" NearMapList="11603" InitJumpPos="861,370"/>
+		<node ID="11604"  MapID="11604" NearMapList="11603|11605" InitJumpPos="513,376"/>
+		<node ID="11605"  MapID="11605" NearMapList="11604" InitJumpPos="198,257"/>			 
+	</Area>
+
+
+	<Area  ID="7" IDS="7"  Name="修隐岛"  Desc="位于格历尔大陆西测神秘海岛，岛上丛林密布，在岛的中心位置有一座高耸入云的神秘之塔。" 
+		   exitPos="150,354" 
+		   defalutFlyBirdPos="220,357" 
+		   defalutFlyBirdMap="11603" 
+		   areaIcon="area_7" 
+		   birdIcon="bird_7" 
+		   bean="0, 200, 0, 200, 0, 0"
+		   path="0|11,10,9,8,7,3,2,1|0|11,10,9,8,7,3,4,5,6|0|0" TipsType="4" >
+		   
+		 <node ID="11701" MapID="11701" NearMapList="11701" />
+		 <node ID="11702" MapID="11702" NearMapList="11702" />
+		 <node ID="11703" MapID="11703" NearMapList="11703|11704|21701|21702|21703|21704" />
+		 
+		 
+	</Area>
+
+</Areas>

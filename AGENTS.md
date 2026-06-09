@@ -17,51 +17,59 @@
 
 这是一个本地 Flash 游戏客户端配套的 Python TCP 服务端项目。
 
-- 核心服务端：`server.py`
+- 核心服务端：`server/server.py`
 - 主要职责：模拟登录服、游戏服、地图、任务、背包、装备、商城等协议。
-- 客户端资源：SWF、XML、配置文本和反编译结果。
-- 数据持久化：SQLite，默认数据库文件为 `data.sqlite3`。
+- 客户端运行资源：`client/` 下的 SWF、XML 和配置文本；反编译结果仍在根目录 `decompiled/`。
+- 数据持久化：SQLite，默认数据库文件为 `server/data.sqlite3`。
 
 ## 核心入口
 
-- 服务端协议处理：`server.py`
+- 服务端协议处理：`server/server.py`
 - 数据库访问：`ServerDatabase`
 - 协议命令号：`decompiled\ClientCoreDLL_pcode\scripts\com\mole2\core\net\CommandID.pcode`
 - 客户端核心反编译结果：`decompiled\ClientCoreDLL*`
 - 客户端应用反编译结果：`decompiled\ClientAppDLL*`
+
+## 资源分离规则
+
+- 服务端 `server/` 和客户端 `client/` 文件必须保持分离。
+- 服务端运行时如果需要客户端资源，必须将该资源复制一份到 `server/res/` 下，再由服务端引用。
+- 如果后续修改了这类共享资源，必须同步修改客户端原资源和 `server/res/` 中的服务端副本，避免两边配置漂移。
+- 服务端如果需要使用 SWF 反编译产物中的 BinaryData/`.bin` 文件，先确认内容格式；若内容是 XML，必须转成 `.xml` 后保存在 `server/res/` 下，再由服务端调用。
+- 服务端运行时代码不得直接读取 `client/` 或 `decompiled/` 下的资源文件。
 
 ## 常用命令
 
 ### 服务端
 
 - 启动服务端：
-  `python server.py --host 0.0.0.0 --port 8989 --game-ip 127.0.0.1 --game-port 8989`
+  `python server/server.py --host 0.0.0.0 --port 8989 --game-ip 127.0.0.1 --game-port 8989`
 - 使用指定数据库：
-  `python server.py --db data.sqlite3`
+  `python server/server.py --db server/data.sqlite3`
 - 调试日志：
-  `python server.py --log-level DEBUG`
+  `python server/server.py --log-level DEBUG`
 
 ### 检查与搜索
 
 - 语法检查：
-  `python -m py_compile server.py`
+  `python -m py_compile server/server.py`
 - 搜索协议号：
-  `rg -n "1001|1106|1161" server.py decompiled`
+  `rg -n "1001|1106|1161" server/server.py decompiled`
 - 查协议号与命令名：
   `decompiled\ClientCoreDLL_pcode\scripts\com\mole2\core\net\CommandID.pcode`
 
 ### SWF 反编译
 
 - 反编译 SWF：
-  `tools\ffdec\ffdec-cli.exe -onerror ignore -export script decompiled\ClientAppDLL_as3 dll\ClientAppDLL.swf`
+  `tools\ffdec\ffdec-cli.exe -onerror ignore -export script decompiled\ClientAppDLL_as3 client\dll\ClientAppDLL.swf`
 - 生成 AS3 dump：
-  `tools\ffdec\ffdec-cli.exe -dumpAS3 dll\ClientAppDLL.swf > decompiled\ClientAppDLL_dumpAS3.txt`
+  `tools\ffdec\ffdec-cli.exe -dumpAS3 client\dll\ClientAppDLL.swf > decompiled\ClientAppDLL_dumpAS3.txt`
 
 ## 修改流程
 
 1. 修改协议前，先定位客户端读取顺序、发送位置、监听回调和协议解析类。
 2. 优先查反编译代码、配置文件和已有成功日志，避免凭感觉补字段。
-3. 优先修改 `server.py` 中已有协议处理函数，不新增重复的打包或解析工具。
+3. 优先修改 `server/server.py` 中已有协议处理函数，不新增重复的打包或解析工具。
 4. 修改后按影响范围运行验证命令。
 5. 若测试失败，先确认字段偏移和客户端解析类，不要大范围重构服务端。
 
@@ -104,6 +112,6 @@
 
 ## 验证要求
 
-- 修改 `server.py` 后至少运行：
-  `python -m py_compile server.py`
+- 修改 `server/server.py` 后至少运行：
+  `python -m py_compile server/server.py`
 - 修改客户端 SWF 或 AS3 源码后，按对应专项文档执行编译、解压、备份和冒烟验证。

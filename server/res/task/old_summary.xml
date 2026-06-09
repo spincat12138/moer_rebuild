@@ -1,0 +1,2429 @@
+﻿<!--  Task ID:【从1开始】可以不连续但必须按序(1-500) 
+ ID段表示任务类型(1~10000主线、10001~20000支线、20001~30000重复、30001~40000周期、20001~30000重复) Parent:父任务ID必须小于ID 
+  -->
+<!--  Node ID:任务中节点ID，【从1开始】
+  -->
+<!--  Repeat:【仅对20001~30000重复任务有效】重复类型(0不能重复，1每日重复，2每周重复，3每月重复，【4指定星期】，其他类型按需定义) 
+  -->
+<!--  InItem 
+        Count:输入物品的种数 
+        ItemId:从1开始连续排列 
+        OutType:输入物品类型 定义同OutItem ItemId:输入物品ID Count：输入物品数量 ExpirationDate有效期限(1永远、2天、3小时)
+  -->
+<!--  Target 
+       Item ID:从1开始连续排列 
+       Count:目标数量 只需配置类型为(1打怪、2收集物品、3打怪收集) 
+       Item DropOdds: 杀怪物品掉落概率（0-100）(根据目标类型按需配置)
+       Item Count:目标达成所需数量 BeastType:怪物ID(根据类型按需配置) ItemId:相关物品ID(根据类型按需配置) 
+
+ 任务目标中Del属性如果不配，默认删除，不删：0
+   -->
+<!-- 
+      OutItem OptionCnt: 输出奖励选项数量(1-3) 
+	   
+	   ParentList:前置任务列表
+	   ParentCost: ParentList中必须完成的数量
+  -->
+<!-- 
+	MapType 1:航海任务 0：大陆任务
+  -->
+<!--  OutItem Item OutId:输出选项序号(0表示首次完成输出，1-3表示只在相应选项输出，255表示总是输出，必须在所有选项后面) 
+ 	    二输出举例：
+		<OutItem OptionCnt="1">	
+  			<Item ID="1" OutType="4" ItemId="1" Count="1"/> 
+  			<Item ID="1" OutType="4" ItemId="2" Count="1"/> 
+		</OutItem>	
+		二选一举例：
+		<OutItem OptionCnt="2">	
+  			<Item ID="1" OutType="4" ItemId="1" Count="1"/> 
+  			<Item ID="2" OutType="4" ItemId="2" Count="1"/> 
+		</OutItem>
+  -->
+<!--  OutItem Item Type:输出物品类型(1人物属性(xiaomee星豆ID=1、exp不可分配经验ID=2、exp可分配经验ID=3)、2普通物品、3宠物、4装备、5技能、6称号)
+	任务激活UI功能:
+	宠物（4），
+	荣誉（1），    
+	技能（2） 
+	图鉴（8），	
+	g档案（512）大地图（16），=528
+	邮件（32），时报神谕（64），净化之路（256），=352
+	小屋（128），		
+	激活相应的UI,直接将改ui对应的数字相加  即可 
+  -->
+<!--  OutItem Item ItemId:输出物品ID Count:输出物品数量  -->
+<!-- Level：人物等级
+       Job：-2无条件 -1任何职业（必须有职业），0无职业，1剑士，2弓箭手，3魔法师，4传教士。
+       JobLevel：职业阶段 1 2 3 4
+       PhaseLevel：技能阶段 1 2 3 4 5 6 7 8 9 10	  	   
+举例：	   
+	<Task ID="1" Name="任务名" ParentCost="0" ParentList="0" Time="10-12 16-20" Week="0 1 2 3 4 5 6" RepeatType="0" RepeatCnt="0" Level="1" Job="-1" JobLevel="0" Star="1" Order="1" RecomLevel="1">
+		<Node ID="1" Time="10-12 16-20" Week="0 1 2 3 4 5 6">
+			<ItemTarget ItemId="280001" Count="10" Del="1" BeastType="2001" DropOdds="100" Check="0" />
+			<BeastTarget BeastType="2004" Count="1" DropOdds=""/>
+			<BeastGrp GrpId="1" Count="1" Win="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="1" Count="5" /> 
+  				<Item OutType="1" ItemId="2" Count="1"/>
+			</OutItem>
+		</Node>
+	</Task>
+任务插图编号：	
+Puzzle="" 		
+  -->
+
+<Tasks>
+	<Task ID="1" Name="姐姐的感谢" ParentCost="" ParentList="" AcceptStep="9" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="1" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="地道冒险？吉普豆村？穿越时空！？这是怎么回事？！【快问问皮皮克克吧！】" Puzzle="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="5" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="地道冒险真惊险，就这么跟着皮皮克克回到皮皮克克的家“吉普豆村”。\n【快和皮皮克克一起回土豆屋休息一下吧！】">
+			<OutItem ID="1">
+				<Item OutType="3" ItemId="6" Count="3" />
+				<Item OutType="7" ItemId="0" Count="4" />	<!--宠物背包-->			
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" Memo="体力恢复咯！精神百倍！琪琪姐姐好像有什么话要和我说呢。【和琪琪姐姐聊聊吧！】">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130001" Count="1" />
+				<Item OutType="4" ItemId="130002" Count="1" />
+				<Item OutType="4" ItemId="130003" Count="1" />
+				<Item OutType="4" ItemId="130004" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="20" />				
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="6 7" Memo="得到了有趣的衣服，【先去谢谢琪琪姐姐吧O(∩_∩)O！】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="30" />
+				<Item OutType="7" ItemId="0" Count="1" />		<!--荣誉盒子（现在没有了）-->		
+			</OutItem>
+		</Node>
+		<Node ID="5" Step="8" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="2" Name="吉普豆村长的神杖" ParentCost="1" ParentList="1" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="6" Memo="琪琪姐姐和皮皮克克嘱咐找村长大人，咦怎么回事？\n【大家一起来找村长的神杖吧！】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" Memo="土豆神杖找到了！在【旅行箱的“问号背包”里】。\n这就去给奇普力村长爷爷吧！">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130005" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130006" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+	</Task>  
+	<Task ID="3" Name="帮村长打黄油？！" ParentCost="1" ParentList="2" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="3" RecomLevel="1" >
+		<Node ID="1" Step="2" Memo="刚帮村长找到了神杖，还得到了沉死人的亚历山大之剑和盾。\n村长爷爷又有什么新使命了？">
+			<ItemTarget ItemId="160003" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230004" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" Memo="买到黄油了嚯嚯嚯嚯嚯！\n快交给【奇普力村长爷爷】吧！">
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="102" Count="1" />		
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="7" ItemId="0" Count="2" /> <!--技能-->
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="4" Name="被抢走的棉球果" ParentCost="1" ParentList="3" AcceptStep="6" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="4" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="嘟嘟嘟嘟——\n【琪琪姐姐】好像遇到麻烦了！——紧急呼救中——">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50002" Count="5" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="【星锤兔应该就在土豆屋门外附近。】别问我为什么知道，只是推测\n——你的《旅行记事本》">
+			<BeastGrp GrpId="1" Count="1" Win="1" />			
+			<ItemTarget ItemId="150003" Count="2" Del="1" BeastType="100017" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" Memo="战胜星锤兔抢回棉球果了^^!\n【快去把棉球果给琪琪姐姐吧！】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="3" Count="50" />
+				<Item OutType="2" ItemId="210001" Count="10" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="5" Name="摩尔王国我来了！" ParentCost="1" ParentList="4" AcceptStep="9" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="5" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="吉普豆村到底发生了什么？【神秘的奇普力村长一定有隐情！】\n——你的智商非常高的《旅行记事本》">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130007" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="1" ItemId="50002" Count="7" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="就这样要离开吉普豆村了！★可是有【另一本本子】跟我说它有【重要的事情】想告诉你！\n它在【皮皮克克的床上】等你！">
+			<OutItem ID="1">
+				<Item OutType="3" ItemId="2" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="1" ItemId="50002" Count="10" />
+				<Item OutType="7" ItemId="0" Count="8" /> <!--图签-->
+			</OutItem>
+			<OutItem ID="2">
+				<Item OutType="3" ItemId="1" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="1" ItemId="50002" Count="10" />
+				<Item OutType="7" ItemId="0" Count="8" /> <!--图签-->
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" Memo="【精灵背包】里装着我的精灵伙伴，带着和皮皮克克的约定，是出发的时候了！\n【和村长爷爷说再见吧！】">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="210003" Count="3" />
+				<Item OutType="2" ItemId="230004" Count="2" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="1" ItemId="50002" Count="40" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="6" Name="皮克司精灵研究所" ParentCost="" ParentList="" AcceptStep="8" RepeatType="0" RepeatCnt="0" Level="3" Job="-2" JobLevel="0" Star="1" Order="6"  RecomLevel="2" >
+		<Node ID="1" Step="1" Memo="地道终点站——【王国南街*皮克司研究所】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="2" Memo="怪异研究员皮克司到底获得了怎样的大发现？“本世纪最伟大的发明”——【赶快问问皮克司吧！】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="100" />
+				<Item OutType="3" ItemId="3" Count="1" />
+				<Item OutType="5" ItemId="100001" Count="1" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="10" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="300" />	
+				<Item OutType="2" ItemId="270001" Count="5" />				
+				<Item OutType="2" ItemId="270056" Count="3" />
+				<Item OutType="2" ItemId="270002" Count="5" />
+				<Item OutType="2" ItemId="270003" Count="5" />
+				<Item OutType="2" ItemId="270004" Count="5" />
+				<Item OutType="2" ItemId="270006" Count="5" />
+				<Item OutType="2" ItemId="270009" Count="5" />
+				<Item OutType="7" ItemId="0" Count="528" />	<!--g档案（512）+大地图（16）-->				
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="7" Name="试胆！敢不敢？" ParentCost="1" ParentList="5" AcceptStep="43" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="7"  RecomLevel="5" >
+		<Node ID="1" Step="7" Memo="好不容易来到摩尔王国，【摩尔王】一定知道十二勇士的事情！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+				<Item OutType="1" ItemId="50002" Count="100" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" Memo="别忘了答应皮皮克克的“勇士签名”，摩尔王一定知道勇士的事情，和摩尔王聊聊吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />
+				<Item OutType="1" ItemId="50002" Count="100" />				
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="12 13" Memo="答应了摩尔王“试胆量”，去城堡吊桥边的下水道看看吧！哪里来的黄鼠狼！？十二勇士是两个女孩子！\n摩尔王陛下这是怎么回事？">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="16 18 19 20" Memo="真的可以成为摩尔勇士吗……？\n【先问问执行大臣吧!】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="400" />
+			</OutItem>
+		</Node>
+		<Node ID="5" Step="25 30 35 40" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="7" ItemId="0" Count="352" />	<!--邮件（32），时报神谕（64），净化之路（256）-->			
+			</OutItem>
+			<OutItem ID="2">
+				<Item OutType="6" ItemId="7" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="7" ItemId="0" Count="352" />	<!--邮件（32），时报神谕（64），净化之路（256）-->			
+			</OutItem>
+			<OutItem ID="3">
+				<Item OutType="6" ItemId="13" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="7" ItemId="0" Count="352" />	<!--邮件（32），时报神谕（64），净化之路（256）-->			
+			</OutItem>
+			<OutItem ID="4">
+				<Item OutType="6" ItemId="19" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="7" ItemId="0" Count="352" />	<!--邮件（32），时报神谕（64），净化之路（256）-->			
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="8" Name="剑士协会学员班①" ParentCost="1" ParentList="7" AcceptStep="12" RepeatType="0" RepeatCnt="0" Level="3" Job="1" JobLevel="0" Star="1" Order="8"  RecomLevel="5" >
+		<Node ID="1" Step="3 4" Memo="干的不错！加入勇士联盟协会学习班是个好的开始。接下来该做什么呢？别忘了你的【指导老师杰森】。☆【摩尔王国*剑士协会】">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="220007" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="9" Memo="学院向学员班学员提供免费的“学习用品兑换券”【请向杰森老师索取】">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130012" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="11" IsEnd="1">
+			<BeastTarget BeastType="7" Count="5" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" />				
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="9" Name="弓箭手协会学员班①" ParentCost="1" ParentList="7" AcceptStep="12" RepeatType="0" RepeatCnt="0" Level="3" Job="2" JobLevel="0" Star="1" Order="8" RecomLevel="5" >
+		<Node ID="1" Step="3 4" Memo="干的不错！加入勇士联盟协会学习班是个好的开始。接下来该做什么呢？别忘了你的【指导老师瑞凌】。☆【摩尔王国*弓箭手协会】">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="220007" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="9" Memo="学院向学员班学员提供免费的“学习用品兑换券”【请向瑞凌老师索取】">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130014" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="11" IsEnd="1">
+			<BeastTarget BeastType="7" Count="5" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10" Name="魔法师协会学员班①" ParentCost="1" ParentList="7" AcceptStep="12" RepeatType="0" RepeatCnt="0" Level="3" Job="3" JobLevel="0" Star="1" Order="8" RecomLevel="5" >
+		<Node ID="1" Step="3 4" Memo="干的不错！加入勇士联盟协会学习班是个好的开始。接下来该做什么呢？别忘了你的【指导老师彼得】。☆【摩尔王国*魔法师协会】">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="220007" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="9" Memo="学院向学员班学员提供免费的“学习用品兑换券”【请向彼得老师索取】">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130015" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="11" IsEnd="1">
+			<BeastTarget BeastType="7" Count="5" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="11" Name="传教士协会学员班①" ParentCost="1" ParentList="7" AcceptStep="12" RepeatType="0" RepeatCnt="0" Level="3" Job="4" JobLevel="0" Star="1" Order="8" RecomLevel="5" >
+		<Node ID="1" Step="3 4" Memo="干的不错！加入勇士联盟协会学习班是个好的开始。接下来该做什么呢？别忘了你的【指导老师温蒂】。☆【摩尔王国*传教士协会】">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="220007" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="9" Memo="学院向学员班学员提供免费的“学习用品兑换券”【请向温蒂老师索取】">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130015" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="11" IsEnd="1">
+			<BeastTarget BeastType="7" Count="5" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="12" Name="剑士协会学员班②" ParentCost="1" ParentList="8" AcceptStep="2 3" RepeatType="0"	RepeatCnt="0" Level="10" Job="1" JobLevel="0" Star="2" Order="9" RecomLevel="10" RecomTeam="1" >
+		<Node ID="1" Step="4" Memo="杰森老师的下一个挑战充满勇气去战胜它吧！【下水道】我又来挑战了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<BeastGrp GrpId="2001" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1001" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="13" Name="弓箭手协会学员班②" ParentCost="1" ParentList="9" AcceptStep="2 3" RepeatType="0" RepeatCnt="0" Level="10" Job="2" JobLevel="0" Star="2" Order="9" RecomLevel="10" RecomTeam="1" >
+		<Node ID="1" Step="4" Memo="瑞凌老师的下一个挑战充满勇气去战胜它吧！【下水道】我又来挑战了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<BeastGrp GrpId="2001" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1001" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="14" Name="魔法师协会学员班②" ParentCost="1" ParentList="10"	AcceptStep="2 3" RepeatType="0" RepeatCnt="0" Level="10" Job="3" JobLevel="0" Star="2" Order="9" RecomLevel="10" RecomTeam="1" >
+		<Node ID="1" Step="4" Memo="彼兔老师的下一个挑战充满勇气去战胜它吧！【下水道】我又来挑战了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<BeastGrp GrpId="2001" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1001" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="15" Name="传教士协会学员班②" ParentCost="1" ParentList="11"	AcceptStep="2 3" RepeatType="0" RepeatCnt="0" Level="10" Job="4" JobLevel="0" Star="2" Order="9" RecomLevel="10" RecomTeam="1" >
+		<Node ID="1" Step="4" Memo="温蒂老师的下一个挑战充满勇气去战胜它吧！【下水道】我又来挑战了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<BeastGrp GrpId="2001" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1001" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="16" Name="剑士协会学员班③" ParentCost="1" ParentList="12" AcceptStep="11" RepeatType="0" RepeatCnt="0" Level="12" Job="1" JobLevel="0" Star="3" Order="10" RecomLevel="13" RecomTeam="1" >
+		<Node ID="1" Step="3" Memo="【平原三区】是【拉拉美王】带领“拉拉美素食主义联军”的巡逻区，\n★打败拉拉美王【并记住联军的人数】告诉老师吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" IsEnd="1">
+			<BeastGrp GrpId="2002" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1031" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="17" Name="弓箭手协会学员班③" ParentCost="1" ParentList="13" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="12" Job="2" JobLevel="0" Star="3" Order="10" RecomLevel="13" RecomTeam="1" >
+		<Node ID="1" Step="3" Memo="【平原三区】是【拉拉美王】带领“拉拉美素食主义联军”的巡逻区，\n★打败拉拉美王【并记住联军的人数】告诉老师吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" IsEnd="1">
+			<BeastGrp GrpId="2002" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1031" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="18" Name="魔法师协会学员班③" ParentCost="1" ParentList="14"	AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="12" Job="3" JobLevel="0" Star="3" Order="10" RecomLevel="13" RecomTeam="1" >
+		<Node ID="1" Step="3" Memo="【平原三区】是【拉拉美王】带领“拉拉美素食主义联军”的巡逻区，\n★打败拉拉美王【并记住联军的人数】告诉老师吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" IsEnd="1">
+			<BeastGrp GrpId="2002" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1031" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="19" Name="传教士协会学员班③" ParentCost="1" ParentList="15"	AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="12" Job="4" JobLevel="0" Star="3" Order="10" RecomLevel="13" RecomTeam="1" >
+		<Node ID="1" Step="3" Memo="【平原三区】是【拉拉美王】带领“拉拉美素食主义联军”的巡逻区，\n★打败拉拉美王【并记住联军的人数】告诉老师吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" IsEnd="1">
+			<BeastGrp GrpId="2002" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1031" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	
+	<Task ID="20" Name="学员班毕业啦！" ParentCost="2" ParentList="12 16" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="15" Job="1" JobLevel="0" Star="4" Order="11" RecomLevel="15" RecomTeam="1" >
+		<Node ID="1" Step="7" Memo="终于Lv15了！符合入职要求了！快前往协会向自己的指导老师领取毕业证书吧！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="19" Memo="抢回大家的毕业证书吧！出城向东→★【麦田村*尼康康餐厅】，【“情报员”？】，【协会暗号“xxxxxx”】" >
+			<BeastGrp GrpId="3006" Count="1" Win="1"/>					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="24" Memo="证书大盗是“黄鼠狼”，村后的【海底洞穴】" >
+			<BeastGrp GrpId="2006" Count="1" Win="1" Help="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 			
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="31" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="2" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>		
+		</Node>		
+	</Task>	
+
+	<Task ID="21" Name="学员班毕业啦！" ParentCost="2" ParentList="13 17" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="15" Job="2" JobLevel="0" Star="4" Order="11" RecomLevel="15" RecomTeam="1" >
+		<Node ID="1" Step="7" Memo="终于Lv15了！符合入职要求了！快前往协会向自己的指导老师领取毕业证书吧！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="19" Memo="抢回大家的毕业证书吧！出城向东→★【麦田村*尼康康餐厅】，【“情报员”？】，【协会暗号“xxxxxx”】" >
+			<BeastGrp GrpId="3006" Count="1" Win="1"/>					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="24" Memo="证书大盗是“黄鼠狼”，村后的【海底洞穴】" >
+			<BeastGrp GrpId="2006" Count="1" Win="1" Help="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 			
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="31" IsEnd="1"  >
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="8" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>		
+		</Node>		
+	</Task>	
+
+	<Task ID="22" Name="学员班毕业啦！" ParentCost="2" ParentList="14 18" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="15" Job="3" JobLevel="0" Star="4" Order="11" RecomLevel="15" RecomTeam="1" >
+		<Node ID="1" Step="7" Memo="终于Lv15了！符合入职要求了！快前往协会向自己的指导老师领取毕业证书吧！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="19" Memo="抢回大家的毕业证书吧！出城向东→★【麦田村*尼康康餐厅】，【“情报员”？】，【协会暗号“xxxxxx”】" >
+			<BeastGrp GrpId="3006" Count="1" Win="1"/>					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="24" Memo="证书大盗是“黄鼠狼”，村后的【海底洞穴】" >
+			<BeastGrp GrpId="2006" Count="1" Win="1" Help="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 			
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="31 33" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="14" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>		
+		</Node>		
+	</Task>	
+
+	<Task ID="23" Name="学员班毕业啦！" ParentCost="2" ParentList="15 19" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="15" Job="4" JobLevel="0" Star="4" Order="11" RecomLevel="15" RecomTeam="1" >
+		<Node ID="1" Step="7" Memo="终于Lv15了！符合入职要求了！快前往协会向自己的指导老师领取毕业证书吧！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="19" Memo="抢回大家的毕业证书吧！出城向东→★【麦田村*尼康康餐厅】，【“情报员”？】，【协会暗号“xxxxxx”】" >
+			<BeastGrp GrpId="3006" Count="1" Win="1"/>					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="24" Memo="证书大盗是“黄鼠狼”，村后的【海底洞穴】" >
+			<BeastGrp GrpId="2006" Count="1" Win="1" Help="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 								
+				<Item OutType="1" ItemId="50002" Count="1000" /> 			
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="31" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="20" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>		
+		</Node>		
+	</Task>	
+	<Task ID="24" Name="弗雷基港？打劫啊！" ParentCost="" ParentList="" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="18" Job="-1" JobLevel="0" Star="3" Order="12" RecomLevel="18" RecomTeam="1" >
+		<Node ID="1" Step="5 6" Memo="【TB】寄来了新邮件——好像非常着急。小主人快看看【达达邮箱】吧！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="14 63" Memo="小主人又胜利了^!可以进弗雷基港看看了！说不定可以见到TB的爸爸——你的《旅行记事本》" >				
+			<BeastGrp GrpId="5" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" /> 								
+				<Item OutType="1" ItemId="50003" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="27" Memo="见到TB爸爸了，回去告诉TB不能开家长会了……" >			
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1034" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="10000" />
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="60" IsEnd="1" >			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="2000" /> 				 											
+			</OutItem>		
+		</Node>		
+		<Node ID="5" Step="61" IsEnd="1" >			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="2000" /> 
+				<Item OutType="1" ItemId="50001" Count="6250" /> 								 											
+			</OutItem>		
+		</Node>		
+	</Task>
+	<Task ID="25" Name="港湾小战争" ParentCost="" ParentList="24" AcceptStep="100 101 102 103" RepeatType="0" RepeatCnt="0" Level="20" Job="-1" JobLevel="0" Star="3" Order="13" RecomLevel="20" RecomTeam="1" >
+		<Node ID="1" Step="3 4" Memo="20级“见习勇士”\n摩尔王紧急召集！\n“联络员”在【弗雷基港】等待援助！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="7" Memo="弗雷基港海船全体停航原因不明。\n和正义的伙伴一起在弗雷基港向摩尔咨询调查吧！" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" /> 												
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="27" Memo="【T商会造船厂】发现宿敌【鼬西】\n真正的“背水一战”开始！" >
+			<BeastGrp GrpId="3007" Count="1" Win="1"/>						
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />														
+				<Item OutType="1" ItemId="50002" Count="500" /> 
+			</OutItem>		
+		</Node>
+		<Node ID="4" Step="60" IsEnd="1" >			
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1037" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="8000" /> 				
+				<Item OutType="1" ItemId="50002" Count="8000" /> 
+				<Item OutType="1" ItemId="50003" Count="8000" />
+			</OutItem>		
+		</Node>		
+		<Node ID="5" Step="61" IsEnd="1" >			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="8000" /> 				
+				<Item OutType="1" ItemId="50002" Count="8000" /> 
+				<Item OutType="1" ItemId="50003" Count="8000" />								 											
+			</OutItem>		
+		</Node>		
+	</Task>
+	<Task ID="26" Name="摩尔勇士！" ParentCost="1" ParentList="7" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="6" Job="-1" JobLevel="0" Star="1" Order="8" RecomLevel="6" >
+		<Node ID="1" Step="2" Memo="新的c勇士学员c，\nc摩尔王c在c国王呈见厅c接见！" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1" >				
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1038" Count="1" />				
+				<Item OutType="1" ItemId="50003" Count="100" /> 												
+			</OutItem>
+		</Node>			
+	</Task>
+	<Task ID="27" Name="风之龙觉醒" ParentCost="1" ParentList="25" AcceptStep="50" RepeatType="0" RepeatCnt="0" Level="22" Job="-1" JobLevel="0" Star="4" Order="14" RecomLevel="23" >
+		<Node ID="1" Step="51" Memo="自称c小西西c的家伙，\n约小主人在c格历尔平原6区c见面。\n表示非常可疑……" >
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="180048" Count="1" />				
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" Memo="鼬西的“秘密”是什么？\n难道是和c黑龙、黑水晶c有关的线索？\n快去问问吧……" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="12" Memo="c风之龙c为什么在黑水晶里？\n快去问问c正义的伙伴c吧！" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>			
+		<Node ID="4" Step="16" Memo="黑水晶封印解除!\n快去问问风之龙弗雷基港的事吧！" >		
+			<BeastGrp GrpId="3041" Count="1" Win="1"/>								
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="1000" /> 				
+			</OutItem>
+		</Node>		
+		<Node ID="5" Step="17" IsEnd="1" >				
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="100012" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="6000" />								
+				<Item OutType="1" ItemId="50002" Count="8000" /> 	
+				<Item OutType="1" ItemId="50003" Count="10000" /> 							
+			</OutItem>
+		</Node>			
+	</Task>
+	<Task ID="28" Name="风龙的试炼" ParentCost="1" ParentList="27" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="25" Job="-1" JobLevel="0" Star="4" Order="15" RecomLevel="25" >
+		<Node ID="1" Step="4" Memo="【25级】的摩尔们，c摩尔王c召见，\n快去c国王呈见厅c吧！" >
+			<OutItem ID="1">			
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="7" Memo="风之龙挑战成功~\(≧▽≦)/~！" >				
+			<BeastGrp GrpId="3042" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>			
+		<Node ID="3" Step="8" IsEnd="1" >			            <!-- 剑士 -->	
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="3" Count="1" />				
+				<Item OutType="4" ItemId="110011" Count="1" />
+				<Item OutType="4" ItemId="110012" Count="1" />
+				<Item OutType="4" ItemId="110013" Count="1" />
+				<Item OutType="4" ItemId="110014" Count="1" />
+				<Item OutType="4" ItemId="110015" Count="1" />		
+				<Item OutType="4" ItemId="110016" Count="1" />										
+				<Item OutType="1" ItemId="50001" Count="10000" />				
+				<Item OutType="1" ItemId="50002" Count="20000" />								
+				<Item OutType="1" ItemId="50003" Count="40000" /> 	 							
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="9" IsEnd="1" >				       <!-- 弓箭手 -->
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="9" Count="1" Job="2" />
+				<Item OutType="4" ItemId="110017" Count="1" Job="2" />
+				<Item OutType="4" ItemId="110019" Count="1" Job="2" />
+				<Item OutType="4" ItemId="110021" Count="1" Job="2" />
+				<Item OutType="4" ItemId="110022" Count="1" Job="2" />	
+				<Item OutType="4" ItemId="110023" Count="1" Job="2" />																			
+				<Item OutType="1" ItemId="50001" Count="10000" />				
+				<Item OutType="1" ItemId="50002" Count="20000" />								
+				<Item OutType="1" ItemId="50003" Count="40000" /> 	 							
+			</OutItem>			
+		</Node>			
+		<Node ID="5" Step="10" IsEnd="1" >				        <!-- 魔法师 -->
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="15" Count="1" Job="3" />				
+				<Item OutType="4" ItemId="110018" Count="1" Job="3" />
+				<Item OutType="4" ItemId="110020" Count="1" Job="3" />
+				<Item OutType="4" ItemId="110021" Count="1" Job="3" />
+				<Item OutType="4" ItemId="110022" Count="1" Job="3" />	
+				<Item OutType="4" ItemId="110024" Count="1" Job="3" />			
+				<Item OutType="1" ItemId="50001" Count="10000" />				
+				<Item OutType="1" ItemId="50002" Count="20000" />								
+				<Item OutType="1" ItemId="50003" Count="40000" /> 	 							
+			</OutItem>
+		</Node>	
+		<Node ID="6" Step="11" IsEnd="1" >				        <!-- 传教士 -->
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="21" Count="1" Job="4" />				
+				<Item OutType="4" ItemId="110018" Count="1" Job="4" />
+				<Item OutType="4" ItemId="110020" Count="1" Job="4" />
+				<Item OutType="4" ItemId="110021" Count="1" Job="4" />
+				<Item OutType="4" ItemId="110022" Count="1" Job="4" />		
+				<Item OutType="4" ItemId="110024" Count="1" Job="4" />																							
+				<Item OutType="1" ItemId="50001" Count="10000" />				
+				<Item OutType="1" ItemId="50002" Count="20000" />								
+				<Item OutType="1" ItemId="50003" Count="40000" /> 	 							
+			</OutItem>					
+		</Node>	
+	</Task>		
+	<Task ID="29" Name="【勇士号】新航线！" ParentCost="1" ParentList="27" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="22" Job="-1" JobLevel="0" Star="1" Order="15" RecomLevel="25" >
+		<Node ID="1" Step="4" Memo="近卫士兵长c宾德c有新的B级任务！\n快去国王呈见厅吧！" >
+			<ItemTarget ItemId="170003" Count="20" Del="1" /> <!--柞木-->
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 		
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="6000" />										
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" Memo="勇士号沉入港湾的海水中了。\n弗雷基港码头的勇士号水手们真该学下采集技能啊……！" >
+			<ItemTarget ItemId="170005" Count="20" Del="1" /> <!--桦木-->
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" /> 				
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="6000" />
+			</OutItem>
+		</Node>			
+		<Node ID="3" Step="6" IsEnd="1" >				                                            
+			<ItemTarget ItemId="170004" Count="40" Del="1" /> <!--铁-->
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="4000" />				
+				<Item OutType="1" ItemId="50002" Count="10000" />
+				<Item OutType="1" ItemId="50003" Count="20000" /> 												
+			</OutItem>
+		</Node>			
+	</Task>	
+	<Task ID="30" Name="出发了！勇士号！" ParentCost="1" ParentList="29" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="22" Job="-1" JobLevel="0" Star="1" Order="16" RecomLevel="22" >
+		<Node ID="1" Step="2" Memo="勇士号的水手们用小主人的新材料让勇士号新生了！\nc勇士号c·c弗雷基码头c·勇士号的水手们在用浮水术召唤勇士号。" > 
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" /> 												
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="勇士号壮观的浮起来了！\nc快登上勇士号c和水手们一起近海巡逻吧^^！" >
+			<OutItem ID="1"> 				
+				<Item OutType="1" ItemId="50002" Count="1000" />
+			</OutItem>
+		</Node>			
+		<Node ID="3" Step="4" IsEnd="1" >				                                            
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3000" />				
+				<Item OutType="1" ItemId="50002" Count="5000" />
+				<Item OutType="1" ItemId="50003" Count="20000" /> 												
+			</OutItem>
+		</Node>			
+	</Task>	
+	<Task ID="31" Name="锁修塔·银魂的考验" ParentCost="1" ParentList="30" AcceptStep="50" RepeatType="0" RepeatCnt="0" Level="22" Job="-1" JobLevel="0" Star="4" Order="17" RecomLevel="25" >
+		<Node ID="1" Step="2, 3, 4, 5" Memo="去c锁修塔c要先找到穿c银铠甲c的摩尔，\n快去岛上找找看吧！\n（咦，有个“银铠甲摩尔”c职业c和小主人相同呢~）" >
+			<OutItem ID="1">			
+				<Item OutType="1" ItemId="50002" Count="500" /> 
+				<Item OutType="4" ItemId="100005" Count="1" /> 		
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="15" Memo="战胜c伊影c获得了c青之宝玉c↖(^ω^)↗\n咦，c伊影c在叫小主人？" >		
+			<ItemTarget ItemId="260023" Count="1" BeastType="2010" DropOdds="1000" Del="1"/>									
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" /> 				
+			</OutItem>
+		</Node>			
+		<Node ID="3" Step="16, 17, 18, 19" IsEnd="1" >	
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="8000" />								
+				<Item OutType="1" ItemId="50002" Count="10000" /> 	
+				<Item OutType="1" ItemId="50003" Count="30000" /> 							
+			</OutItem>
+		</Node>			
+	</Task>	
+	
+	<Task ID="10001" Name="王国游记" AcceptStep="12" ParentCost="1" ParentList="7" RepeatType="0" RepeatCnt="0" Level="6" Job="-2" JobLevel="0" Star="1" RecomLevel="4" Order="8">
+		<Node ID="1"  Step="3" Memo="把【贝利】大叔委托的【午餐】盒送到了道具店，好心的贝蒂大婶送了一张【面包兑换券】。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2"  Step="5" Memo="贝多罗大叔做的【面包】真是太美味了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3"  Step="6" Memo="莓可又笑了，真是太好了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+			</OutItem>
+		</Node>
+		<Node ID="4"  Step="8" Memo="原来蒂蒂拉和琪琪姐姐是同学。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+			</OutItem>
+		</Node>
+		<Node ID="5"  Step="10" Memo="【大祭司•铃】真厉害啊，不愧是十二勇士之一。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+			</OutItem>
+		</Node>
+		<Node ID="6"  Step="11" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="3" ItemId="22" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="1500" />
+				<Item OutType="1" ItemId="50003" Count="1500" />
+				<Item OutType="7" ItemId="0" Count="128" />	<!--开启小屋icon-->			
+			</OutItem>
+			<OutItem ID="2">
+				<Item OutType="3" ItemId="23" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="1500" />
+				<Item OutType="1" ItemId="50003" Count="1500" />
+				<Item OutType="7" ItemId="0" Count="128" />	<!--开启小屋icon-->						
+			</OutItem>
+		</Node>
+	</Task>
+<!--
+	<Task ID="10002" Name="贝利和生日蛋糕" AcceptStep="1" ParentCost="0" ParentList="" RepeatType="0" RepeatCnt="0" Level="11" Job="-1" JobLevel="0" Star="2" RecomLevel="11" Order="10">
+		<Node ID="1"  Step="2" Memo="贝利大叔的委托内容是：从面包店取回订做的生日蛋糕。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2"  Step="3" Memo="戒指被电波兔抢走了！快点去夺回戒指。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3"  Step="7" IsEnd="1">
+			<BeastGrp GrpId="2" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1500" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="10003" Name="电波小队，登场！" AcceptStep="1" ParentCost="1" ParentList="10002" RepeatType="0" RepeatCnt="0" Level="11" Job="-1" JobLevel="0" Star="3" RecomLevel="11" Order="10">
+		<Node ID="1"  Step="3" Memo="摩尔城堡发生盗窃案，摩尔王的珍贵相册被偷走了！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2"  Step="4" Memo="原来相册是电波兔偷走的，它们还约你在格历尔平原2区见面。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3"  Step="11" IsEnd="1">
+			<BeastGrp GrpId="3" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1500" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>
+-->	
+	<Task ID="10009" Name="秘密守护人" ParentCost="" ParentList="" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="9" Job="-2" JobLevel="0" Star="1" RecomLevel="9" Order="8">
+		<Node ID="1" Step="9" Memo="勇敢者旅馆二楼的“神秘人”想和你聊聊。【给他正确的答案吧！】">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="500" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="10" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+				<Item OutType="1" ItemId="50003" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10010" Name="剑术的试炼①" AcceptStep="4" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="15" Job="1" JobLevel="0" Star="4" RecomLevel="18" RecomTeam="1" Order="12">
+		<Node ID="1" Step="1" Memo="加入剑士协会有一段时间了，有没有遇到什么疑惑呢?和杰森老师聊聊吧。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3002" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130028" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10011" Name="弓术的试炼①" AcceptStep="4" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="15" Job="2" JobLevel="0" Star="4" RecomLevel="18" RecomTeam="1" Order="12">
+		<Node ID="1" Step="1" Memo="加入弓箭手协会有一段时间了，有没有遇到什么疑惑呢?和瑞凌老师聊聊吧。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3003" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130036" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10012" Name="魔法的试炼①" AcceptStep="4" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="15" Job="3" JobLevel="0" Star="4" RecomLevel="18" RecomTeam="1" Order="12">
+		<Node ID="1" Step="1" Memo="加入魔法师协会有一段时间了，有没有遇到什么疑惑呢?和彼兔老师聊聊吧。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3001" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130037" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10013" Name="信仰的试炼①" AcceptStep="4" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="15" Job="4" JobLevel="0" Star="4" RecomLevel="18" RecomTeam="1" Order="12">
+		<Node ID="1" Step="1" Memo="加入传教士协会有一段时间了，有没有遇到什么疑惑呢?和温蒂老师聊聊吧。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3004" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="130037" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10014" Name="精灵培育" AcceptStep="1" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="13" Job="-1" JobLevel="0" Star="1" RecomLevel="13" Order="10">
+		<Node ID="1" Step="10" Memo="莓可说等级达到15级才教你【精灵培育】。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="11" Memo="莓可说等级达到15级才教你【精灵培育】。">
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="100002" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="18" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="270022" Count="3" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="19" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="2000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10015" Name="旅行家柯特" AcceptStep="6" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="7" Job="-1" JobLevel="0" Star="1" RecomLevel="7" Order="8">
+		<Node ID="1" Step="1" Memo="皮皮克克的来信上说柯特在格历尔平原1区附近。">
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="100006" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<ItemTarget ItemId="150003" Count="5" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="150001" Count="20" />
+				<Item OutType="1" ItemId="50002" Count="1500" />
+				<Item OutType="1" ItemId="50003" Count="1500" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10016" Name="诱人的米饭团" AcceptStep="1" ParentCost="1" ParentList="10015" RepeatType="0" RepeatCnt="0" Level="1" Job="-1" JobLevel="0" Star="1" RecomLevel="8" Order="8">
+		<Node ID="1" Step="2" IsEnd="1">
+			<ItemTarget ItemId="230022" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="100004" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10017" Name="勇士斗技场" AcceptStep="1" ParentCost="1" ParentList="7" RepeatType="0" RepeatCnt="0" Level="15" Job="-1" JobLevel="0" Star="2" RecomLevel="15" Order="10">
+		<Node ID="1" Step="1" Memo="祝贺【15级】！*王国西街尽头的勇士斗技场的大门向你打开！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+				<Item OutType="1" ItemId="50002" Count="50" />
+				<Item OutType="1" ItemId="50003" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="第一次参加斗技场【单人比试】，太激动了！">
+			<ItemTarget ItemId="290002" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+				<Item OutType="1" ItemId="50002" Count="50" />
+				<Item OutType="1" ItemId="50003" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<ItemTarget ItemId="290002" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="290002" Count="20" />
+				<Item OutType="1" ItemId="50002" Count="50" />
+				<Item OutType="1" ItemId="50003" Count="50" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10018" Name="药剂师瑞贝卡" AcceptStep="1" ParentCost="1" ParentList="10015" RepeatType="0" RepeatCnt="0" Level="1" Job="-1" JobLevel="0" Star="1" RecomLevel="8" Order="8">
+		<Node ID="1" Step="2" Memo="瑞贝卡姐姐弄丢了重要的配方，快去点去【摩尔城堡】里帮她找找">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+				<Item OutType="1" ItemId="50002" Count="50" />
+				<Item OutType="1" ItemId="50003" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="100003" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+				<Item OutType="1" ItemId="50003" Count="1000" />
+				<Item OutType="2" ItemId="190021" Count="1" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10021" Name="挑战下水道•第5层" ParentCost="0" ParentList="0" AcceptStep="2" RepeatType="0" RepeatCnt="0" Level="14" Job="-1" JobLevel="0" Star="3" RecomLevel="14" RecomTeam="1" Order="12">
+		<Node ID="1" Step="3" IsEnd="1">
+			<BeastGrp GrpId="2004" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1002" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="800" />
+				<Item OutType="1" ItemId="50002" Count="1000" />
+				<Item OutType="1" ItemId="50003" Count="1000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10051" Name="剑术的试炼②" AcceptStep="4" ParentCost="1" ParentList="10010" RepeatType="0" RepeatCnt="0" Level="20" Job="1" JobLevel="0" Star="3" RecomLevel="25" RecomTeam="1" Order="11">
+		<Node ID="1" Step="1" Memo="剑术的试炼第二回合开始！去杰森老师那报到吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3002" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110001" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10052" Name="弓术的试炼②" AcceptStep="4" ParentCost="1" ParentList="10011" RepeatType="0" RepeatCnt="0" Level="20" Job="2" JobLevel="0" Star="3" RecomLevel="25" RecomTeam="1" Order="11">
+		<Node ID="1" Step="1" Memo="弓术的试炼第二回合开始！去瑞凌老师那报到吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3003" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110002" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10053" Name="魔法的试炼②" AcceptStep="4" ParentCost="1" ParentList="10012" RepeatType="0" RepeatCnt="0" Level="20" Job="3" JobLevel="0" Star="3" RecomLevel="25" RecomTeam="1" Order="11">
+		<Node ID="1" Step="1" Memo="魔法的试炼第二回合开始！去彼兔老师那报到吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3001" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110003" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10054" Name="信仰的试炼②" AcceptStep="4" ParentCost="1" ParentList="10013" RepeatType="0" RepeatCnt="0" Level="20" Job="4" JobLevel="0" Star="3" RecomLevel="25" RecomTeam="1" Order="11">
+		<Node ID="1" Step="1" Memo="信仰的试炼第二回合开始！去温蒂老师那报到吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="3004" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110004" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="10055" Name="时光井的精灵" AcceptStep="1" ParentCost="0" ParentList="" RepeatType="0" RepeatCnt="0" Level="13" Job="-1" JobLevel="0" Star="2" RecomLevel="13" RecomTeam="1" Order="11">
+		<Node ID="1" Step="3" Memo="麦田村的守护精灵失踪了，是什么原因呢？">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" Memo="麦田村的守护精灵被黑化了，霸占了东之时光井。">
+			<ItemTarget ItemId="180042" Count="1" Del="1" BeastType="2003" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1500" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="10" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1500" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10056" Name="【TB】的忧郁" AcceptStep="2" ParentCost="0" ParentList="" RepeatType="0" RepeatCnt="0" Level="16" Job="-1" JobLevel="0" Star="1" Order="12" RecomLevel="16" >
+		<Node ID="1" Step="24" Memo="【尼康康餐厅】的【麦婶】最近很焦躁，不去“管闲事”看看吗^^?~">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="500" />
+				<Item OutType="1" ItemId="50003" Count="500" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="17" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="1000" />				
+				<Item OutType="1" ItemId="50003" Count="1000" />				
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="28" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1033" Count="1" />				
+				<Item OutType="2" ItemId="270012" Count="2" />				
+				<Item OutType="2" ItemId="270013" Count="2" />
+				<Item OutType="2" ItemId="270014" Count="2" />		
+				<Item OutType="2" ItemId="270015" Count="2" />
+				<Item OutType="2" ItemId="270017" Count="2" />
+				<Item OutType="2" ItemId="270018" Count="2" />
+				<Item OutType="2" ItemId="270019" Count="2" />	
+				<Item OutType="2" ItemId="270020" Count="2" />
+				<Item OutType="1" ItemId="50002" Count="4000" />														
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="29" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1033" Count="1" />				
+				<Item OutType="2" ItemId="230004" Count="5" />				
+				<Item OutType="2" ItemId="230005" Count="2" />
+				<Item OutType="2" ItemId="230006" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="4000" />		
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>	
+		<Node ID="5" Step="30" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1033" Count="1" />				
+				<Item OutType="2" ItemId="210003" Count="5" />				
+				<Item OutType="2" ItemId="210004" Count="4" />
+				<Item OutType="2" ItemId="210005" Count="1" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>				
+		<Node ID="6" Step="31" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1033" Count="1" />				
+				<Item OutType="2" ItemId="220029" Count="1" />
+				<Item OutType="2" ItemId="220030" Count="1" />	
+				<Item OutType="2" ItemId="220031" Count="1" />
+				<Item OutType="2" ItemId="220032" Count="1" />	
+				<Item OutType="2" ItemId="220033" Count="1" />
+				<Item OutType="2" ItemId="220034" Count="1" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />										
+				<Item OutType="1" ItemId="50003" Count="4000" />				
+			</OutItem>
+		</Node>
+		<Node ID="7" Step="27" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1033" Count="1" />				
+				<Item OutType="1" ItemId="50001" Count="4000" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />				
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>						
+	</Task>	
+	<Task ID="10057" Name="房间要经常打扫" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="16" Job="-1" JobLevel="0" Star="2" Order="13" RecomLevel="16">
+		<Node ID="1" Step="2" Memo="c麦田村村长•尼康康c发来sos求救信！这是什么情况？">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />			
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="9" Memo="向c海底洞穴c出发——\n帮c尼康康c找回“出走的”小宅罐兄妹吧！" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3000" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="7000" />	
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="10058" Name="小咸的礼物" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="9" Job="-1" JobLevel="0" Star="2" Order="13" RecomLevel="9">
+		<Node ID="1" Step="4" Memo="稀里糊涂的上了一堂课...." IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="500" />
+				<Item OutType="1" ItemId="50003" Count="500" />
+				<Item OutType="2" ItemId="220050" Count="1" />
+			</OutItem>
+		</Node>
+	</Task>		
+	<Task ID="10059" Name="放轻松放轻松" AcceptStep="1 3" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="20" Job="-1" JobLevel="0" Star="1" RecomLevel="20" Order="13">
+		<Node ID="1" Step="2" Memo="大祭祀·铃听到了新的神谕。去【大圣堂】看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="17" Memo="导师们有什么放松秘诀？\n——先去4个【职业协会】看看吧！\n导师们就在【摩尔城堡·勇士协会】和【大圣堂】，不要迷路喔~" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="24" Memo="" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="5000" />
+				<Item OutType="1" ItemId="50003" Count="5000" />
+			</OutItem>
+		</Node>		
+	</Task>				
+	<Task ID="10061" Name="勇敢米饭团的秘密" AcceptStep="1" ParentCost="1" ParentList="10016" RepeatType="0" RepeatCnt="0" Level="11" Job="-1" JobLevel="0" Star="1" RecomLevel="11" Order="10">
+		<Node ID="1" Step="3" Memo="帮助【贝多罗】大叔从【路库K】那边取得了勇敢米饭团的配方。">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="190032" Count="1" />
+				<Item OutType="2" ItemId="160001" Count="10" />
+				<Item OutType="2" ItemId="160002" Count="10" />
+				<Item OutType="2" ItemId="150005" Count="10" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="190001" Count="1" />	
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />
+			</OutItem>
+		</Node>		
+	</Task>	
+	<Task ID="10062" Name="麦婶生病了？" AcceptStep="1" ParentCost="1" ParentList="10018" RepeatType="0" RepeatCnt="0" Level="12" Job="-1" JobLevel="0" Star="1" RecomLevel="12" Order="11">
+		<Node ID="1" Step="2" Memo="帮助瑞贝卡姐姐合成了一瓶【生命之息】。">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="190031" Count="1" />
+				<Item OutType="2" ItemId="150001" Count="10" />
+				<Item OutType="2" ItemId="150003" Count="10" />			
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" Memo="瑞贝卡姐姐合成了【治愈药水】。">
+			<ItemTarget ItemId="210001" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />					
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="3000" />
+				<Item OutType="1" ItemId="50003" Count="3000" />					
+			</OutItem>
+		</Node>		
+	</Task>	
+	<Task ID="10063" Name="铁锤的考验" AcceptStep="1" ParentCost="0" ParentList="24" RepeatType="0" RepeatCnt="0" Level="18" Job="-1" JobLevel="0" Star="1" RecomLevel="18" Order="12">
+		<Node ID="1" Step="2" Memo="从【迪迪拉10人组】手中夺回了重要的配方。">
+			<ItemTarget ItemId="260017" Count="1" Del="1" BeastType="100007" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="5" ItemId="100005" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="完成了安德鲁给予的试炼的任务，学会了【装备制作】的方法。">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="330001" Count="1" />
+				<Item OutType="2" ItemId="150002" Count="15" />
+				<Item OutType="2" ItemId="170001" Count="10" />				
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="300015" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="4500" />
+				<Item OutType="1" ItemId="50003" Count="4500" />					
+			</OutItem>
+		</Node>		
+	</Task>		
+	<Task ID="10064" Name="真相只有一个" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="16" Job="-2" JobLevel="0" Star="1" RecomLevel="17" Order="17">
+		<Node ID="1" Step="2" Memo="麦田村·c海底洞穴深处c传来可怕的声音？快去看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />			
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="7" Memo="偷蟹角事件c麦田村c全体村民有嫌疑！！——cTB提比、路伊、卡密尔、麦婶、尼康康、路迪、扎克司、纳司c，逐个调查一下吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />			
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="64" Memo="报告路伊老师：真•嫌疑人发现!">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />					
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="68, 69" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1036" Count="1"/>
+				<Item OutType="1" ItemId="50001" Count="2000" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>		
+		<Node ID="5" Step="70" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="4000" />						
+			</OutItem>
+		</Node>					
+	</Task>			
+	<Task ID="10065" Name="风→地→水→火" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="12" Job="-1" JobLevel="0" Star="1" RecomLevel="12" Order="10">
+		<Node ID="1" Step="21" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="120001" Count="1" />				
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="22" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="120002" Count="1" />			
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="23" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="120003" Count="1" />				
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="24" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="120004" Count="1" />					
+			</OutItem>
+		</Node>				
+	</Task>				
+	<Task ID="10066" Name="吉普豆精灵" AcceptStep="50" ParentCost="1" ParentList="5" RepeatType="0" RepeatCnt="0" Level="19" Job="-1" JobLevel="0" Star="1" RecomLevel="19" Order="10">
+		<Node ID="1" Step="3, 13" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230021" Count="4" />	
+				<Item OutType="1" ItemId="50002" Count="4000" />																
+			</OutItem>			
+		</Node>
+		<Node ID="2" Step="5, 15" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230021" Count="20" />
+				<Item OutType="1" ItemId="50002" Count="4000" />			
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230004" Count="10" />
+				<Item OutType="2" ItemId="230021" Count="30" />				
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="10000" />	
+				<Item OutType="3" ItemId="1" Count="1" />												
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="14" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230004" Count="10" />
+				<Item OutType="2" ItemId="230021" Count="30" />				
+				<Item OutType="1" ItemId="50002" Count="4000" />	
+				<Item OutType="1" ItemId="50003" Count="10000" />	
+				<Item OutType="3" ItemId="2" Count="1" />											
+			</OutItem>
+		</Node>						
+	</Task>		
+	<Task ID="10067" Name="实习侦查员" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="8" Job="-1" JobLevel="0" Star="1" RecomLevel="8" Order="9">
+		<Node ID="1" Step="5" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="25" />
+				<Item OutType="1" ItemId="50002" Count="100" />													
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />		
+				<Item OutType="1" ItemId="50002" Count="100" />					
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="7" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />	
+				<Item OutType="1" ItemId="50002" Count="100" />							
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="8" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />	
+				<Item OutType="1" ItemId="50002" Count="100" />								
+			</OutItem>
+		</Node>		
+		<Node ID="5" Step="9" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />			
+				<Item OutType="1" ItemId="50002" Count="200" />
+				<Item OutType="1" ItemId="50003" Count="200" />										
+			</OutItem>
+		</Node>					
+	</Task>		
+	<Task ID="10068" Name="挑战下水道•第8层" ParentCost="1" ParentList="10021" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="20" Job="-1" JobLevel="0" Star="3" RecomLevel="20" RecomTeam="1" Order="19">
+		<Node ID="1" Step="2" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<BeastGrp GrpId="2005" Count="1" Win="1" Help="1"/>
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1003" Count="1" />
+				<Item OutType="2" ItemId="190005" Count="1" />
+				<Item OutType="1" ItemId="50001" Count="2000" />				
+				<Item OutType="1" ItemId="50002" Count="6000" />
+				<Item OutType="1" ItemId="50003" Count="6000" />
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="10069" Name="爱吃饼干的啦啦"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="8" Job="-1" JobLevel="0" Star="1" RecomLevel="8" Order="9">
+		<Node ID="1" Step="4" Memo="帮助c啦啦c找回了丢失的饼干盒。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="500" />
+				<Item OutType="1" ItemId="50003" Count="500" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="500" />
+				<Item OutType="1" ItemId="50003" Count="500" />
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="10070" Name="怪盗怪盗闪边边"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="10" Job="-2" JobLevel="0" Star="1" RecomLevel="10" Order="9">
+		<Node ID="1" Step="4" Memo="小主人快封印c怪盗迪迪拉c，让它c跟随c在身边吧。有什么不明白的就去c国王呈见厅c问c宾德c士兵长！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="3" ItemId="16" Count="1" />
+				<Item OutType="1" ItemId="50002" Count="1500" />
+				<Item OutType="1" ItemId="50003" Count="3000" />			
+			</OutItem>
+		</Node>
+	</Task>		
+	<Task ID="10071" Name="小鸡快飞！" AcceptStep="1" ParentCost="" ParentList="" RepeatType="0" RepeatCnt="0" Level="17"  Job="-1" JobLevel="0" Star="4" Order="18" RecomLevel="18" >
+		<Node ID="1" Step="4" Memo="大规模的精灵迁徙？！快去c爱精灵协会c问问莓可吧！">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="200" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1" Memo="莓可的封印考验——c假面吉吉帕、小石怪、草莓蜂、迷唇爱丝、吉普豆泥，法尔c。我来了！！">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1032" Count="1" />				
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="8000" />				
+			</OutItem>
+		</Node>
+	</Task>			
+	<Task ID="10072" Name="三个好朋友"  ParentCost="0" ParentList="0" AcceptStep="1 9" RepeatType="0" RepeatCnt="0" Level="14" Job="-1" JobLevel="0" Star="1" RecomLevel="14" Order="1" >
+		<Node ID="1" Step="2" Memo="c妮娜c悄悄去哪了？\n往c麦田小道c方向找找看吧。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="妮娜弄丢了瑞恩的荣誉匣。\n咦，c瑞恩c家里忽然多了一只c兔子c？">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="1" ItemId="50003" Count="800" />
+			</OutItem>
+		</Node>		
+	</Task>	
+	<Task ID="10073" Name="TT想要铝"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="20" Job="-1" JobLevel="0" Star="1" RecomLevel="20" Order="1" >
+		<Node ID="1" Step="4" Memo="c鹦鹉“TT”c在找未来摩尔？\n小主人快去c弗雷基港码头c看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<ItemTarget ItemId="170006" Count="1" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3000" />
+				<Item OutType="1" ItemId="50002" Count="4000" />
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>
+	</Task>
+<!--
+	<Task ID="10074" Name="精灵G档案"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="15" Job="-1" JobLevel="0" Star="1" RecomLevel="15" Order="10" >
+		<Node ID="1" Step="2" Memo="收到c皮克司精灵研究所c的邀请函，小主人去看下吗？">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">		
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1039" Count="1" />				
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="500" />
+				<Item OutType="1" ItemId="50003" Count="4000" />				
+			</OutItem>
+		</Node>
+	</Task>
+-->
+	<Task ID="10075" Name="星空守望者"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="17" Job="-1" JobLevel="0" Star="1" RecomLevel="17" Order="10" >
+		<Node ID="1" Step="6" IsEnd="1">
+			<OutItem ID="1" >
+				<Item OutType="1" ItemId="50001" Count="1600" />
+				<Item OutType="1" ItemId="50002" Count="2000" />
+				<Item OutType="1" ItemId="50003" Count="4000" />														
+			</OutItem>
+		</Node>
+	</Task>		
+	
+	<Task ID="10076" Name="黑暗中的侦查员"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="15" MaxLevel="20" Job="-1" JobLevel="0" Star="2" RecomLevel="15" Order="1" >
+		<Node ID="1" Step="2, 3" Memo="勇士广场的c公告栏c上出现了c“C级任务”c的小贴士。\n快去看看吧^^！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" IsEnd="1">
+		<BeastTarget BeastType="15" Count="2" Win="1"/>			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="1800" />
+				<Item OutType="1" ItemId="50003" Count="3600" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10077" Name="躲避飞吻的艺术"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="10" MaxLevel="16" Job="-1" JobLevel="0" Star="2" RecomLevel="10" Order="1" >
+		<Node ID="1" Step="2" Memo="c杰森c邀请未来勇士参加一个很重要的课程，快去c剑士协会c看看吧">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+		<BeastTarget BeastType="10" Count="2" Win="1"/>		
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="800" />
+				<Item OutType="1" ItemId="50003" Count="1200" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="10078" Name="美食家詹姆斯"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="12" MaxLevel="18" Job="-1" JobLevel="0" Star="1" RecomLevel="12" Order="1" StartDay="6" >
+		<Node ID="1" Step="2, 3" Memo="勇士广场的c公告栏c上出现了署名为“詹姆斯”的贴士。\n快去看看吧^^！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" IsEnd="1">
+			<ItemTarget ItemId="230001" Count="1" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2600" />
+				<Item OutType="1" ItemId="50002" Count="1200" />
+				<Item OutType="1" ItemId="50003" Count="2400" />
+			</OutItem>
+		</Node>
+	</Task>			
+	
+	<Task ID="10079" Name="变身吧，吉普豆！"  ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="19" Job="-1" JobLevel="0" Star="2" RecomLevel="19" Order="11" >
+		<Node ID="1" Step="2" Memo="勇士广场的c公告栏c上出现了署名为c奇普力c的小贴士。\n快去看看吧^^！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" Memo="c奇普力c爷爷的“精灵传说”？\n快去c吉普豆村·奇普力村长家c看看！">		
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="14" IsEnd="1">		
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="800" />
+				<Item OutType="1" ItemId="50003" Count="10000" />
+				<Item OutType="2" ItemId="220038" Count="1" />
+			</OutItem>
+		</Node>			
+	</Task>	
+	
+	<Task ID="10080" Name="水手的小秘密"  ParentCost="1" ParentList="31" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="22" Job="-1" JobLevel="0" Star="2" RecomLevel="25" Order="17" >
+		<Node ID="1" Step="2" Memo="c勇士号水手c紧急呼叫小主人，\n快去c修隐岛海岸c看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2600" />
+				<Item OutType="1" ItemId="50002" Count="5000" />
+				<Item OutType="1" ItemId="50003" Count="12000" />
+			</OutItem>
+		</Node>		
+	</Task>	
+			
+	
+	<Task ID="20001" Name="盗贼克星"  ParentCost="1" ParentList="8 9 10 11" AcceptStep="1" RepeatType="1" RepeatCnt="1" Level="7" MaxLevel="12" Job="-1" JobLevel="0" Star="1" RecomLevel="7" Order="1" >
+		<Node ID="1" Step="2 3" Memo="勇士广场的公告栏有新公告了。请向守城士兵了解今天c迪迪拉c的最新动向。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<BeastTarget BeastType="7" Count="5" Win="0"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+				<Item OutType="1" ItemId="50002" Count="100" />
+				<Item OutType="1" ItemId="50003" Count="100" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20002" Name="精灵研究②" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="14" MaxLevel="19" Job="-1" JobLevel="0" Star="1" RecomLevel="14" Order="7" >
+		<Node ID="1" Step="2" Memo="从公告栏接到了皮克司精灵研究所的精灵研究任务">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="让人全身发痒的c吉吉粉c，这东西有什么用吗？">
+			<ItemTarget ItemId="260009" Count="1" Del="1" BeastType="8"
+				DropOdds="400"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="400" />
+				<Item OutType="1" ItemId="50002" Count="90" />
+				<Item OutType="1" ItemId="50003" Count="90" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20003" Name="精灵研究①" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="8" MaxLevel="14" Job="-1" JobLevel="0" Star="1" RecomLevel="5" Order="7" >
+		<Node ID="1" Step="2" Memo="从公告栏接到了皮克司精灵研究所的精灵研究任务">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="散发着恶臭的c泥浆c拿到了，皮克司教授要这个做什么呢？">
+			<ItemTarget ItemId="260013" Count="1" Del="1" BeastType="6"
+				DropOdds="400"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+				<Item OutType="1" ItemId="50002" Count="80" />
+				<Item OutType="1" ItemId="50003" Count="80" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20004" Name="精灵研究③" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="25" MaxLevel="40" Job="-1" JobLevel="0" Star="2" RecomLevel="25" RecomTeam="1" Order="6" >
+		<Node ID="1" Step="2" Memo="从公告栏接到了皮克司精灵研究所的精灵研究任务。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" Memo="打败拉拉美王得到了【神秘的花】，皮克司教授的要求真是千奇百怪。">
+			<ItemTarget ItemId="180045" Count="1" Del="1" BeastType="2002" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="750" />
+				<Item OutType="1" ItemId="50002" Count="110" />
+				<Item OutType="1" ItemId="50003" Count="110" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20005" Name="王国悬赏令①" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="7" MaxLevel="13" Job="-1" JobLevel="0" Star="1" RecomLevel="5" Order="3">
+		<Node ID="1" Step="3" Memo="王国发出悬赏令：谁能净化下水道的【被黑化】的吉普豆泥，将得到300星豆赏星">
+			<BeastTarget BeastType="6" Count="7" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />
+				<Item OutType="1" ItemId="50002" Count="100" />
+				<Item OutType="1" ItemId="50003" Count="100" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20006" Name="库噜战士的头盔" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="10" MaxLevel="99" Job="-1" JobLevel="0" Star="1" RecomLevel="10" Order="4">
+		<Node ID="1" Step="2" Memo="装备店的贝利大叔需要10个【库噜战士的头盔】的头盔">
+			<ItemTarget ItemId="180041" Count="10" Del="1" BeastType="5" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110005" Count="1" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="400" />
+				<Item OutType="1" ItemId="50002" Count="100" />
+				<Item OutType="1" ItemId="50003" Count="100" />
+			</OutItem>
+		</Node>
+	</Task>
+	<Task ID="20007" Name="棉球果的交易" AcceptStep="1" ParentCost="1" ParentList="10015" RepeatType="1" RepeatCnt="1" Level="5" Job="-1" JobLevel="0" Star="1" RecomLevel="5" Order="8">
+		<Node ID="1" Step="2" IsEnd="1">
+			<ItemTarget ItemId="150003" Count="20" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="150001" Count="60" />
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="20008" Name="女神祈祷" ParentCost="1" ParentList="5" AcceptStep="1" RepeatType="1" RepeatCnt="1" Level="4" Job="-2" JobLevel="0" Star="1" Order="1" RecomLevel="1" >
+		<Node ID="1" Step="4" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="80" />				
+				<Item OutType="1" ItemId="50003" Count="160" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="80" />				
+				<Item OutType="1" ItemId="50003" Count="160" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="6" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="80" />				
+				<Item OutType="1" ItemId="50003" Count="160" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="7" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="80" />				
+				<Item OutType="1" ItemId="50003" Count="160" />
+			</OutItem>
+		</Node>
+		<Node ID="5" Step="8" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="80" />					
+				<Item OutType="1" ItemId="50003" Count="160" />
+			</OutItem>
+		</Node>
+		<Node ID="6" Step="9" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="7" Step="10" IsEnd="1" Memo="你的心里装着秘密的小愿望吗？\n前往王国的【女神大圣堂】祈祷吧，让女神的智慧指引你^_^。">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1" />
+			</OutItem>
+		</Node>
+		<Node ID="8" Step="11" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+			</OutItem>
+		</Node>
+	</Task>
+
+	<Task ID="20010" Name="新兵训练①" AcceptStep="8" ParentCost="1" ParentList="10017" RepeatType="1" RepeatCnt="1" Level="15" MaxLevel="21" Job="-1" JobLevel="0" Star="3" RecomLevel="15" RecomTeam="1" Order="9">
+		<Node ID="1" Step="1" Memo="试炼目标是从c吉普泥王c手中夺回士兵的佩剑">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="10" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="3" IsEnd="1">
+			<ItemTarget ItemId="180043" Count="1" Del="1" BeastType="2001"
+				DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="300010" Count="3" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50002" Count="1" />
+				<Item OutType="1" ItemId="50003" Count="1" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="7" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="300010" Count="1" />
+			</OutItem>
+		</Node>
+	</Task>
+	<!--
+	<Task ID="20009" Name="女神祈祷" ParentCost="1" ParentList="5" RepeatType="1" RepeatCnt="1" Level="5" Job="-1" JobLevel="0" Star="1" >
+		<Node ID="1" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="80" /> 
+			</OutItem>
+		</Node>
+		<Node ID="2" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="80" /> 
+			</OutItem>
+		</Node>
+		<Node ID="3" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="80" /> 
+			</OutItem>
+		</Node>
+		<Node ID="4" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="80" /> 
+			</OutItem>
+		</Node>	
+		<Node ID="5" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="80" /> 
+			</OutItem>
+		</Node>
+		<Node ID="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" /> 
+			</OutItem>
+		</Node>		
+		<Node ID="7" IsEnd="1">
+		</Node>	
+		<Node ID="8" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" /> 
+			</OutItem>
+		</Node>										
+	</Task>		
+-->
+	<Task ID="20011" Name="王国悬赏令②" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="15" MaxLevel="20" Job="-1" JobLevel="0" Star="1" RecomLevel="15" Order="3">
+		<Node ID="1" Step="3" Memo="王国发出悬赏令：谁能净化海底洞穴中的c被黑化c的钢姆，将得到500星豆赏星">
+			<BeastTarget BeastType="21" Count="10" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="100" />
+				<Item OutType="1" ItemId="50003" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="7" IsEnd="1">
+			<ItemTarget ItemId="180044" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="270022" Count="1" /> 
+				<Item OutType="1" ItemId="50001" Count="550" />
+				<Item OutType="1" ItemId="50002" Count="100" /> 
+				<Item OutType="1" ItemId="50003" Count="100" /> 
+			</OutItem>
+		</Node>
+	</Task>	
+	<!--	
+	<Task ID="20012" Name="小鸡快挥！" AcceptStep="1" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="17" MaxLevel="23" Job="-1" JobLevel="0" Star="4" Order="6" RecomLevel="18" >
+		<Node ID="1" Step="4" Memo="大规模的精灵迁徙？！快去【爱精灵协会】问问莓可吧！">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="200" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1" Memo="莓可的封印考验——【假面吉吉帕、小石怪、草莓蜂、迷唇爱丝、吉普豆泥，法尔】。我来了！！">
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1032" Count="1" />				
+				<Item OutType="1" ItemId="50001" Count="2000" />
+				<Item OutType="1" ItemId="50002" Count="250" />
+				<Item OutType="1" ItemId="50003" Count="250" />				
+			</OutItem>
+		</Node>
+	</Task>	
+-->	
+	<Task ID="20013" Name="每一天都是铃的" AcceptStep="1, 3, 4, 5" ParentCost="" ParentList="0" RepeatType="1" RepeatCnt="1" Level="8" MaxLevel="40" Job="-1" JobLevel="0" Star="1" Order="6" RecomLevel="8" >
+		<Node ID="1" Step="11" Memo="今天有没有照料过王国里的“大家”？不明白的话就去问问【女神大圣堂】的【铃】大人吧！">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="100" />			
+			</OutItem>
+		</Node><!--萝卜-->
+		<Node ID="2" Step="12" Memo="今天有没有照料过王国里的“大家”？不明白的话就去问问【女神大圣堂】的【铃】大人吧！">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node><!--鸟-->
+		<Node ID="3" Step="13" Memo="今天有没有照料过王国里的“大家”？不明白的话就去问问【女神大圣堂】的【铃】大人吧！">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>	<!--水龙头-->
+		<Node ID="4" Step="6" IsEnd="1"  >
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="500" />
+				<Item OutType="1" ItemId="50002" Count="80" />
+				<Item OutType="1" ItemId="50003" Count="100" />								
+			</OutItem>
+		</Node>						
+	</Task>
+	<Task ID="20014" Name="蟹角送给谁？" AcceptStep="1 2" ParentCost="" ParentList="0" RepeatType="1" RepeatCnt="1" Level="30" MaxLevel="40" Job="-1" JobLevel="0" Star="2" Order="6" RecomLevel="30" >
+		<Node ID="1" Step="10" Memo="巨石蟹在麦田村c海底洞穴二层c，快去看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="4" IsEnd="1"> <!--卡密尔↓-->
+			<ItemTarget ItemId="260021" Count="1" Del="1" BeastType="2006" DropOdds="1000"/>													
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="230005" Count="6" />
+				<Item OutType="1" ItemId="50002" Count="210" />
+				<Item OutType="1" ItemId="50003" Count="400" />
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" IsEnd="1">  <!--麦婶↓-->	
+			<ItemTarget ItemId="260021" Count="1" Del="1" BeastType="2006" DropOdds="1000"/>								
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />
+				<Item OutType="1" ItemId="50002" Count="210" />
+				<Item OutType="1" ItemId="50003" Count="400" />
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="6 7" IsEnd="1"> <!--纳司、扎克司↓-->	
+			<ItemTarget ItemId="260021" Count="1" Del="1" BeastType="2006" DropOdds="1000"/>							
+			<OutItem ID="1">
+				<Item OutType="2" ItemId="270011" Count="4" />
+				<Item OutType="1" ItemId="50002" Count="210" />
+				<Item OutType="1" ItemId="50003" Count="400" />
+			</OutItem>
+		</Node>				
+	</Task>	
+	<Task ID="20015" Name="TT要桦木" AcceptStep="1" ParentCost="1" ParentList="10073" RepeatType="1" RepeatCnt="1" Level="20" MaxLevel="40" Job="-1" JobLevel="0" Star="1" Order="6" RecomLevel="20" >
+		<Node ID="1" Step="3" Memo="c鹦鹉“TT”c在找小主人？\n快去c弗雷基港码头c看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="2" IsEnd="1">
+			<ItemTarget ItemId="170005" Count="30" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="700" />
+				<Item OutType="1" ItemId="50002" Count="120" />
+				<Item OutType="1" ItemId="50003" Count="240" />
+			</OutItem>
+		</Node>
+	</Task>		
+<!--		
+	<Task ID="28001" Name="节日要和朋友一起过" AcceptStep="1 2" ParentCost="" ParentList="" RepeatType="1" RepeatCnt="1" Level="3"  Job="-2" JobLevel="0" Star="1" Order="1" RecomLevel="1" HappyTask="1">
+		<Node ID="1" Step="3 8" Memo="怎么可能？！我闻到了熟悉的琪琪姐姐的味道！！——就在【摩尔王国•勇士广场】！好怀念啊~~\n——你敏感的旅行记事本">
+			<OutItem ID="1">				
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="6" IsEnd="1" Memo="琪琪姐姐和皮皮克克想放【魔法烟花】，这个心愿一定要帮他们完成~\n【魔法烟花】的事【摩尔城堡•皇宫花园】的【兔铃】最清楚！">
+			<ItemTarget ItemId="320001" Count="1" Del="1" />
+			<OutItem ID="1">				
+				<Item OutType="2" ItemId="230021" Count="20" />
+				<Item OutType="1" ItemId="50001" Count="100" />				
+				<Item OutType="1" ItemId="50003" Count="50" />		
+				<Item OutType="2" ItemId="290003" Count="5" />							
+			</OutItem>
+		</Node>
+	</Task>	
+	<Task ID="18000" Name="烟花使者" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="5" Job="-2" JobLevel="0" Star="1" RecomLevel="5" Order="16" HappyTask="1">
+		<Node ID="1" Step="2" IsEnd="1">
+			<ItemUseTarget ItemId="320001" Count="20" />
+			<OutItem ID="1">
+				<Item OutType="6" ItemId="1030" Count="1"/>	
+				<Item OutType="1" ItemId="50001" Count="1000" />		
+				<Item OutType="1" ItemId="50003" Count="4000" />
+			</OutItem>
+		</Node>				
+	</Task>					
+	<Task ID="18001" Name="时间缝隙•摇铃兔" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="5" Job="-2" JobLevel="0" Star="3" RecomLevel="15" RecomTeam="1" Order="16" HappyTask="1">
+		<Node ID="1" Step="2" Memo="封印节回来的【兔玲】姐姐好漂亮！不去【皇宫花园】看看吗？？——好奇心强烈的旅行记事本">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />				
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="20" Memo="" IsEnd="1">
+			<BeastTarget BeastType="2007" Count="1" Win="1"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3000" />		
+				<Item OutType="1" ItemId="50003" Count="4000" />						
+			</OutItem>
+		</Node>				
+	</Task>			
+	<Task ID="28000" Name="被抢走的铃铛" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="1" RepeatCnt="1" Level="5" Job="-2" JobLevel="0" Star="3" RecomLevel="7" RecomTeam="1" Order="17" HappyTask="1">
+		<Node ID="1" Step="2" IsEnd="1">
+			<ItemTarget ItemId="260016" Count="1" Del="1" BeastType="18" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />		
+				<Item OutType="1" ItemId="50003" Count="120" />
+				<Item OutType="2" ItemId="290003" Count="15" />							
+			</OutItem>
+		</Node>				
+	</Task>	
+	<Task ID="18002" Name="怪盗集团潜入" AcceptStep="1" ParentCost="0" ParentList="0" RepeatType="0" RepeatCnt="0" Level="8" Job="-2" JobLevel="0" Star="1" RecomLevel="8" RecomTeam="0" Order="1" HappyTask="1">
+		<Node ID="1" Step="10" Memo="近卫士兵长c宾德c大人号召未来勇士们追踪怪盗集团，快去c国王呈见厅c看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />				
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="3" Memo="按照c纸条c上的联络地点找到c怪盗迪迪拉c，试试暗号有没有用吧。" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />							
+			</OutItem>
+		</Node>		
+		<Node ID="3" Step="7" Memo="获得了怪盗集团“接头精灵”怪盗迪迪拉的信任，快去告诉c国王呈见厅c的近卫士兵长c宾德c大人吧！" >				
+			<ItemTarget ItemId="180046" Count="1" Del="1" />
+			<OutItem ID="1">
+				<Item OutType="4" ItemId="110010" Count="1" />					
+			</OutItem>			
+		</Node>			
+		<Node ID="4" Step="8" Memo="" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" />		
+				<Item OutType="1" ItemId="50003" Count="500" />										
+				<Item OutType="2" ItemId="220050" Count="1" />									
+			</OutItem>
+		</Node>					
+	</Task>		
+	<Task ID="28002" Name="★怪盗星豆争夺战" AcceptStep="1" ParentCost="1" ParentList="18002" RepeatType="1" RepeatCnt="2" Level="8" Job="-2" JobLevel="0" Star="1" RecomLevel="8" RecomTeam="0" Order="1" HappyTask="1" >
+		<Node ID="1" Step="2" Memo="王国的罐子里有盗贼联络的纸条，快去砸罐子看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />								
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="3" Memo="按照纸条上的联络地点找到怪盗迪迪拉，代表正义惩罚它们吧！" >			
+			<ItemTarget ItemId="180046" Count="1" Del="1" />		
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />							
+			</OutItem>
+		</Node>	
+		<Node ID="3" Step="5" Memo="" IsEnd="1">
+			<ItemTarget ItemId="300016" Count="1" BeastType="200007" DropOdds="200"/>
+			<BeastGrp GrpId="6" Count="1" Win="1"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />		
+				<Item OutType="1" ItemId="50003" Count="80" />	
+				<Item OutType="1" ItemId="50002" Count="80" />															
+			</OutItem>
+		</Node>								
+	</Task>	
+	<Task ID="28003" Name="★怪盗星豆反击战" AcceptStep="1" ParentCost="1" ParentList="18002" RepeatType="1" RepeatCnt="1" Level="8" Job="-2" JobLevel="0" Star="1" RecomLevel="8" RecomTeam="0" Order="1" HappyTask="1" >
+		<Node ID="1" Step="2" Memo="怪盗精灵集团在c王国罐子c中交换联络用的c纸条c。\n按照纸条上的地点找到怪盗，代表星豆净化它们吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />								
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="3" Memo="c王国东街c发现怪盗精灵集团联络员c怪盗迪迪拉c！\n代表星豆净化它吧！" >			
+			<ItemTarget ItemId="180046" Count="1" Del="1" />		
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="200" />							
+			</OutItem>
+		</Node>	
+		<Node ID="3" Step="6" Memo="成功净化迪迪拉↖(^ω^)↗\n咦？怪盗“大哥”c戈戈拉c也来了。什么情况？" >
+			<ItemTarget ItemId="300016" Count="1" BeastType="200007" DropOdds="200" Check="0" Del="0"/>
+			<BeastGrp GrpId="6" Count="1" Win="1"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="300" />																
+			</OutItem>
+		</Node>			
+		<Node ID="4" Step="11, 9" Memo="" IsEnd="1">
+			<BeastGrp GrpId="8" Count="1" Win="1"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="6000" />		
+				<Item OutType="1" ItemId="50003" Count="80" />	
+				<Item OutType="1" ItemId="50002" Count="80" />															
+			</OutItem>
+		</Node>										
+	</Task>	
+-->
+	<Task ID="20016" Name="特产蜂蜜的收集" ParentCost="0" ParentList="0" AcceptStep="1 4" RepeatType="1" RepeatCnt="1" Level="25" Job="-2" JobLevel="0" Star="3" RecomLevel="25" MaxLevel="40" >
+		<Node ID="1" Step="3" Memo="收集c特产蜂蜜c？\n去c弗雷基商会c问问cTAc吧！"  >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />							
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="2" Memo=" " IsEnd="1" >
+		<ItemTarget ItemId="180047" Count="10" Del="1" BeastType="24" DropOdds="800"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />		
+				<Item OutType="1" ItemId="50002" Count="160" />		
+				<Item OutType="1" ItemId="50003" Count="320" />						
+			</OutItem>
+		</Node>			
+	</Task>	
+	<Task ID="20017" Name="王冠卡西卡的挑衅" ParentCost="0" ParentList="0" AcceptStep="1 4" RepeatType="1" RepeatCnt="1" Level="15" Job="-2" JobLevel="0" Star="2" RecomLevel="15" MaxLevel="23" >
+		<Node ID="1" Step="3" Memo="c麦田村c村长被欺负了？\n快去c尼康康村长家c看看吧！"  >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />							
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="2" Memo=" " IsEnd="1" >
+		<BeastTarget BeastType="16" Count="5" Win="1"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="700" />		
+				<Item OutType="1" ItemId="50002" Count="120" />		
+				<Item OutType="1" ItemId="50003" Count="240" />						
+			</OutItem>
+		</Node>			
+	</Task>			
+	<Task ID="20018" Name="修炼之域的挑战" ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="30" Job="-2" JobLevel="0" Star="5" RecomLevel="30" MaxLevel="40" >
+		<Node ID="1" Step="3" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="1" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="500" />	
+				<Item OutType="1" ItemId="50002" Count="50" />	
+				<Item OutType="1" ItemId="50003" Count="100" />							
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="4" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="2" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1000" />	
+				<Item OutType="1" ItemId="50002" Count="100" />	
+				<Item OutType="1" ItemId="50003" Count="200" />							
+			</OutItem>
+		</Node>
+		<Node ID="3" Step="5" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="3" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="1500" />	
+				<Item OutType="1" ItemId="50002" Count="150" />	
+				<Item OutType="1" ItemId="50003" Count="300" />							
+			</OutItem>
+		</Node>
+		<Node ID="4" Step="6" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="4" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2000" />	
+				<Item OutType="1" ItemId="50002" Count="200" />	
+				<Item OutType="1" ItemId="50003" Count="400" />								
+			</OutItem>
+		</Node>
+		<Node ID="5" Step="7" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="5" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="2500" />	
+				<Item OutType="1" ItemId="50002" Count="250" />	
+				<Item OutType="1" ItemId="50003" Count="500" />							
+			</OutItem>
+		</Node>
+		<Node ID="6" Step="8" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="6" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3000" />	
+				<Item OutType="1" ItemId="50002" Count="300" />	
+				<Item OutType="1" ItemId="50003" Count="600" />								
+			</OutItem>
+		</Node>
+		<Node ID="7" Step="9" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="7" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="3500" />	
+				<Item OutType="1" ItemId="50002" Count="350" />	
+				<Item OutType="1" ItemId="50003" Count="700" />							
+			</OutItem>
+		</Node>
+		<Node ID="8" Step="10" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="8" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="4000" />	
+				<Item OutType="1" ItemId="50002" Count="400" />	
+				<Item OutType="1" ItemId="50003" Count="800" />							
+			</OutItem>
+		</Node>
+		<Node ID="9" Step="11" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="9" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="4500" />	
+				<Item OutType="1" ItemId="50002" Count="450" />	
+				<Item OutType="1" ItemId="50003" Count="900" />								
+			</OutItem>
+		</Node>
+		<Node ID="10" Step="12" Memo="" IsEnd="1"  >	
+			<ItemTarget ItemId="180049" Count="10" Del="1" />			
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="5000" />	
+				<Item OutType="1" ItemId="50002" Count="500" />	
+				<Item OutType="1" ItemId="50003" Count="1000" />								
+			</OutItem>
+		</Node>
+	</Task>		
+	<Task ID="20019" Name="银魂·每日训练" ParentCost="1" ParentList="30" AcceptStep="1 4" RepeatType="1" RepeatCnt="1" Level="22" Job="-2" JobLevel="0" Star="2" RecomLevel="25" MaxLevel="40" >
+		<Node ID="1" Step="3" Memo="“白银导师”c瑞凌c在呼叫小主人，\n快去看看吧！"  >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />							
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="2" Memo=" " IsEnd="1" >
+		<BeastTarget BeastType="51" Count="1" Win="1"/>				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="800" />		
+				<Item OutType="1" ItemId="50002" Count="140" />		
+				<Item OutType="1" ItemId="50003" Count="280" />						
+			</OutItem>
+		</Node>			
+	</Task>		
+	
+	<Task ID="20020" Name="马沙虾·每日洗澡"  ParentCost="0" ParentList="0" AcceptStep="51 1" RepeatType="1" RepeatCnt="1" Level="21" Job="-2" JobLevel="0" Star="1" RecomLevel="21" MaxLevel="40" >
+		<Node ID="1" Step="2" Memo="c鹦鹉“TT”c在呼叫小主人，\n快去c弗雷基港码头c看看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>
+		<Node ID="2" Step="5" Memo="萨克斯说c马沙虾c往c弗雷基广场c方向逃跑了，\n快去找找看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="50" />
+			</OutItem>
+		</Node>	
+		<Node ID="3" Step="9" Memo="谢娜说c马沙虾c往c弗雷基码头c方向逃跑了，\n快去找找看吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />
+			</OutItem>
+		</Node>	
+		<Node ID="4" Step="11" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="600" />
+				<Item OutType="1" ItemId="50002" Count="130" />
+				<Item OutType="1" ItemId="50003" Count="260" />
+			</OutItem>
+		</Node>								
+	</Task>	
+		
+	<Task ID="20021" Name="王国悬赏令③" AcceptStep="1" ParentCost="1" ParentList="28" RepeatType="1" RepeatCnt="1" Level="23" MaxLevel="40" Job="-1" JobLevel="0" Star="2" RecomLevel="25" RecomTeam="1" Order="6" >
+		<Node ID="1" Step="3" Memo="" IsEnd="1">
+			<ItemTarget ItemId="180053" Count="5" Del="1" BeastType="51" DropOdds="1000"/>
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="600" />
+				<Item OutType="1" ItemId="50002" Count="130" />
+				<Item OutType="1" ItemId="50003" Count="260" />
+			</OutItem>
+		</Node>
+	</Task>
+		
+		
+	<Task ID="30001" Name="关于“海德”问问皮克司吧！" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="2" Memo="关于c海德c问问皮克司吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" />								
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="3" Memo="关于c海德c问问皮克司吧！" IsEnd="1" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>
+		</Node>			
+	</Task>	
+	<Task ID="30002" Name="关于假面“奇奇”帕问问皮克司吧!" ParentCost="1" ParentList="6" AcceptStep="3" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="关于假面“奇奇”帕问问皮克司吧！">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" />								
+			</OutItem>
+		</Node>	
+		<Node ID="2" Step="2" Memo="关于假面“奇奇”帕问问皮克司吧！" IsEnd="1" >				
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="2000" />						
+			</OutItem>
+		</Node>			
+	</Task> 
+     <Task ID="30003" Name="关于“哒哒鸟”问问皮克司吧!" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="2" Memo="关于假面“奇奇”帕问问皮克司吧！" >					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" />						
+			</OutItem>
+		</Node>			
+		<Node ID="2" Step="3" Memo="" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="2000" />						
+			</OutItem>						
+		</Node>		
+	</Task>  	
+	<Task ID="30004" Name="关于“忽悠喵”问问皮克司吧!" ParentCost="1" ParentList="6" AcceptStep="3" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="关于假面“奇奇”帕问问皮克司吧！" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" />								
+			</OutItem>
+		</Node>			
+	</Task>
+	<Task ID="30005" Name="关于“海神马”问问皮克司吧!" ParentCost="1" ParentList="6" AcceptStep="3" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="1" Memo="关于“海神马”问问皮克司吧！" IsEnd="1" >
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="100" />								
+			</OutItem>
+		</Node>			
+	</Task> 	 
+	 <Task ID="30006" Name="关于“咕噜蝶”问问皮克司吧!" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="0" RepeatCnt="0" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="2" Memo="关于咕噜蝶问问皮克司吧！"  IsEnd="1">					
+			<OutItem ID="1" >
+				<Item OutType="1" ItemId="50003" Count="100" />						
+			</OutItem>
+		</Node>				
+	</Task>  
+    <Task ID="35000" Name="忽悠喵" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" Time="12-14 18-20" Week="0">
+		<Node ID="1" Step="6" Memo=""  IsEnd="1">					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>
+		</Node>				
+	</Task>   <!--
+	<Task ID="35001" Name="哒哒鸟" ParentCost="0" ParentList="0" AcceptStep="1" RepeatType="1" RepeatCnt="1" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="3" Memo="" >					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />						
+			</OutItem>
+		</Node>			
+		<Node ID="2" Step="5" Memo="" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>						
+		</Node>		
+	</Task>   -->
+     <Task ID="35002" Name="海洋星" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="2" RepeatCnt="1" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" Time="12-14 18-20" Week="6" >
+		<Node ID="1" Step="4" Memo=""  IsEnd="1">					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>
+		</Node>				
+	</Task> 
+	<Task ID="35003" Name="哒哒鸟" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="1" RepeatCnt="1" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="3" Memo="" >					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />						
+			</OutItem>
+		</Node>			
+		<Node ID="2" Step="5" Memo="" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>						
+		</Node>		
+	</Task> 	
+	<Task ID="35004" Name="咕噜蝶" ParentCost="1" ParentList="6" AcceptStep="1" RepeatType="1" RepeatCnt="1" Level="1" Job="-2" JobLevel="0" Star="1" Order="2" RecomLevel="1" >
+		<Node ID="1" Step="39" Memo="" >					
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50001" Count="100" />						
+			</OutItem>
+		</Node>			
+		<Node ID="2" Step="5" Memo="" IsEnd="1">
+			<OutItem ID="1">
+				<Item OutType="1" ItemId="50003" Count="1000" />						
+			</OutItem>						
+		</Node>		
+	</Task> 
+	</Tasks>

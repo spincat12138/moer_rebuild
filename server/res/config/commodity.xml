@@ -1,0 +1,191 @@
+<!--
+	ItemID:对应的游戏中道具ID
+	MerchandiseID：商品对应的ID
+
+	<Mall ItemID="147048 147049 147050 147051 147052" MerchandiseID="410147" ResourceId="360039" name="金牛座套装"/>
+
+-->
+<Malls>
+
+	<Mall ItemID="360001" MerchandiseID="400000"/>
+	<Mall ItemID="360003" MerchandiseID="400002"/>
+	<Mall ItemID="360004" MerchandiseID="400003"/>
+	<Mall ItemID="360005" MerchandiseID="400004"/>
+	<Mall ItemID="360006" MerchandiseID="400005"/>
+	<Mall ItemID="360007" MerchandiseID="400006"/>
+	<Mall ItemID="360008" MerchandiseID="400007"/>
+	<Mall ItemID="360009" MerchandiseID="400008"/>
+	<Mall ItemID="360010" MerchandiseID="400009"/>
+	<Mall ItemID="360011" MerchandiseID="400010"/>
+	<Mall ItemID="360012" MerchandiseID="400011"/>
+	<Mall ItemID="360014" MerchandiseID="400013"/>
+	<Mall ItemID="360015" MerchandiseID="400014"/>
+ 	<Mall ItemID="360018" MerchandiseID="400015"/>
+	<Mall ItemID="360019" MerchandiseID="400016"/>
+	<Mall ItemID="360020" MerchandiseID="400017"/>
+	<Mall ItemID="360021" MerchandiseID="400018"/>
+	<Mall ItemID="360022" MerchandiseID="400019"/>
+	<Mall ItemID="360023" MerchandiseID="400020"/>
+
+	<Mall ItemID="80001" MerchandiseID="410001"/>
+	<Mall ItemID="80002" MerchandiseID="410002"/>
+	<Mall ItemID="80003" MerchandiseID="410003"/>
+	<Mall ItemID="80004" MerchandiseID="410004"/>
+	<Mall ItemID="80005" MerchandiseID="410005"/>
+	<Mall ItemID="80006" MerchandiseID="410006"/>
+	<Mall ItemID="80007" MerchandiseID="410007"/>
+	<Mall ItemID="80008" MerchandiseID="410008"/>
+	<Mall ItemID="80009" MerchandiseID="410009"/>
+	<Mall ItemID="80010" MerchandiseID="410010"/>
+	<Mall ItemID="80011" MerchandiseID="410011"/>
+	<Mall ItemID="80012" MerchandiseID="410012"/>
+	<Mall ItemID="80013" MerchandiseID="410013"/>
+	<Mall ItemID="80014" MerchandiseID="410014"/>
+	<Mall ItemID="80015" MerchandiseID="410015"/>
+	<Mall ItemID="80016" MerchandiseID="410016"/>
+	<Mall ItemID="80017" MerchandiseID="410017"/>
+	<Mall ItemID="80018" MerchandiseID="410018"/>
+	<Mall ItemID="80019" MerchandiseID="410019"/>
+	<Mall ItemID="80020" MerchandiseID="410020"/>
+	<Mall ItemID="80029" MerchandiseID="410021"/>
+	<Mall ItemID="80030" MerchandiseID="410022"/>
+	<Mall ItemID="80031" MerchandiseID="410023"/>
+	<Mall ItemID="80032" MerchandiseID="410024"/>
+	<Mall ItemID="80033" MerchandiseID="410025"/>
+	<Mall ItemID="80034" MerchandiseID="410026"/>
+	<Mall ItemID="80035" MerchandiseID="410027"/>
+	<Mall ItemID="80036" MerchandiseID="410028"/>
+	<Mall ItemID="80037" MerchandiseID="410029"/>
+	<Mall ItemID="80038" MerchandiseID="410030"/>
+	<Mall ItemID="80039" MerchandiseID="410031"/>
+	<Mall ItemID="80040" MerchandiseID="410032"/>
+	<Mall ItemID="80041" MerchandiseID="410033"/>
+	<Mall ItemID="80042" MerchandiseID="410034"/>
+	<Mall ItemID="80043" MerchandiseID="410035"/>
+	<Mall ItemID="80044" MerchandiseID="410036"/>
+	<Mall ItemID="84001" MerchandiseID="410037"/>
+	<Mall ItemID="84002" MerchandiseID="410038"/>
+	<Mall ItemID="84003" MerchandiseID="410039"/>
+	<Mall ItemID="84004" MerchandiseID="410040"/>
+	<Mall ItemID="84005" MerchandiseID="410041"/>
+	<Mall ItemID="84008" MerchandiseID="410042"/>
+	<Mall ItemID="84009" MerchandiseID="410043"/>
+	<Mall ItemID="84010" MerchandiseID="410044"/>
+	<Mall ItemID="84011" MerchandiseID="410045"/>
+	<Mall ItemID="84012" MerchandiseID="410046"/>
+	<Mall ItemID="84015" MerchandiseID="410047"/>
+	<Mall ItemID="84016" MerchandiseID="410048"/>
+	<Mall ItemID="84017" MerchandiseID="410049"/>
+	<Mall ItemID="84018" MerchandiseID="410050"/>
+	<Mall ItemID="84019" MerchandiseID="410051"/>
+	<Mall ItemID="80045" MerchandiseID="410052"/>
+	<Mall ItemID="80046" MerchandiseID="410053"/>
+	<Mall ItemID="80047" MerchandiseID="410054"/>
+	<Mall ItemID="80048" MerchandiseID="410055"/>
+	<Mall ItemID="80049" MerchandiseID="410056"/>
+	<Mall ItemID="80050" MerchandiseID="410057"/>
+	<Mall ItemID="80051" MerchandiseID="410058"/>
+	<Mall ItemID="80052" MerchandiseID="410059"/>
+	<Mall ItemID="84029" MerchandiseID="410060"/>
+	<Mall ItemID="84030" MerchandiseID="410061"/>
+	<Mall ItemID="84031" MerchandiseID="410062"/>
+	<Mall ItemID="84032" MerchandiseID="410063"/>
+	<Mall ItemID="84033" MerchandiseID="410064"/>
+	<Mall ItemID="80053" MerchandiseID="410065"/>
+	<Mall ItemID="80054" MerchandiseID="410066"/>
+	<Mall ItemID="80055" MerchandiseID="410067"/>
+	<Mall ItemID="80056" MerchandiseID="410068"/>
+	<Mall ItemID="84036" MerchandiseID="410069"/>
+	<Mall ItemID="84037" MerchandiseID="410070"/>
+	<Mall ItemID="84038" MerchandiseID="410071"/>
+	<Mall ItemID="84039" MerchandiseID="410072"/>
+	<Mall ItemID="84040" MerchandiseID="410073"/>
+	<Mall ItemID="360024" MerchandiseID="410074"/>
+	<Mall ItemID="360025" MerchandiseID="410075"/>
+	<Mall ItemID="360026" MerchandiseID="410076"/>
+	<Mall ItemID="360027" MerchandiseID="410077"/>
+
+	<Mall ItemID="360030" MerchandiseID="410079"/>
+
+	<Mall ItemID="360032" MerchandiseID="410081"/>
+	<Mall ItemID="360033" MerchandiseID="410082"/>
+	<Mall ItemID="360034" MerchandiseID="410083"/>
+	<Mall ItemID="360035" MerchandiseID="410084"/>
+	<Mall ItemID="360036" MerchandiseID="410085"/>
+	<Mall ItemID="360037" MerchandiseID="410086"/>
+	<Mall ItemID="89005" MerchandiseID="410087"/>
+	<Mall ItemID="147001" MerchandiseID="410088"/>
+	<Mall ItemID="147002" MerchandiseID="410089"/>
+	<Mall ItemID="147003" MerchandiseID="410090"/>
+	<Mall ItemID="147004" MerchandiseID="410091"/>
+	<Mall ItemID="147005" MerchandiseID="410092"/>
+	<Mall ItemID="147006" MerchandiseID="410093"/>
+	<Mall ItemID="147007" MerchandiseID="410094"/>
+	<Mall ItemID="147008" MerchandiseID="410095"/>
+	<Mall ItemID="147009" MerchandiseID="410096"/>
+	<Mall ItemID="147010" MerchandiseID="410097"/>
+	<Mall ItemID="147011" MerchandiseID="410098"/>
+	<Mall ItemID="147012" MerchandiseID="410099"/>
+	<Mall ItemID="360038" MerchandiseID="410100"/>
+	<Mall ItemID="147017" MerchandiseID="410101"/>
+	<Mall ItemID="147018" MerchandiseID="410102"/>
+	<Mall ItemID="147019" MerchandiseID="410103"/>
+	<Mall ItemID="147020" MerchandiseID="410104"/>
+	<Mall ItemID="147021" MerchandiseID="410105"/>
+	<Mall ItemID="89002" MerchandiseID="410106"/>
+	<Mall ItemID="89003" MerchandiseID="410107"/>
+	<Mall ItemID="89004" MerchandiseID="410108"/>
+	<Mall ItemID="147017 147018 147019 147020 147021" count="1 1 1 1 1" MerchandiseID="410109" ResourceId="360039" Name="黑银套装礼包" Des="极品套装黑银的礼包装，包括黑银星帽、黑银链衣、黑银护手、黑银刺靴、黑银之盾"/>
+	<Mall ItemID="147029" MerchandiseID="410110"/>
+	<Mall ItemID="147030" MerchandiseID="410111"/>
+	<Mall ItemID="147031" MerchandiseID="410112"/>
+	<Mall ItemID="147032" MerchandiseID="410113"/>
+	<Mall ItemID="147033" MerchandiseID="410114"/>
+	<Mall ItemID="147034" MerchandiseID="410115"/>
+	<Mall ItemID="147035" MerchandiseID="410116"/>
+	<Mall ItemID="147036" MerchandiseID="410117"/>
+	<Mall ItemID="147037" MerchandiseID="410118"/>
+	<Mall ItemID="147038" MerchandiseID="410119"/>
+	<Mall ItemID="147039" MerchandiseID="410120"/>
+	<Mall ItemID="147040" MerchandiseID="410121"/>
+	<Mall ItemID="147041" MerchandiseID="410122"/>
+	<Mall ItemID="147042" MerchandiseID="410123"/>
+	<Mall ItemID="360039" MerchandiseID="410124"/>
+	<Mall ItemID="147029 147030 147031 147032 147033"  count="1 1 1 1 1"  MerchandiseID="410125" ResourceId="360039" Name="狮子座套装" Des="星座套装系列，狮子座套装"/>
+	<Mall ItemID="147038 147039 147040 147041 147042"  count="1 1 1 1 1"  MerchandiseID="410126" ResourceId="360039" Name="处女座套装" Des="星座套装系列，处女座套装"/>
+	<Mall ItemID="147043" MerchandiseID="410127"/>
+	<Mall ItemID="147044" MerchandiseID="410128"/>
+	<Mall ItemID="147045" MerchandiseID="410129"/>
+	<Mall ItemID="147046" MerchandiseID="410130"/>
+	<Mall ItemID="147047" MerchandiseID="410131"/>
+	<Mall ItemID="147043 147044 147045 147046 147047" count="1 1 1 1 1" MerchandiseID="410132" ResourceId="360039" Name="白羊座套装" Des="星座套装系列，白羊座套装"/>
+	<Mall ItemID="360041" MerchandiseID="410133"/>
+	<Mall ItemID="360040" MerchandiseID="410134"/>
+	<Mall ItemID="360042" MerchandiseID="410135"/>
+	<Mall ItemID="89006" MerchandiseID="410136"/>
+
+	<!--2013.05.08 组合商品调整-->
+	<Mall ItemID="360025 360026 360027" count="3 3 3" MerchandiseID="410137" ResourceId="360035" Name="稳定剂超值礼包" Des="特卖礼包装，低至5折，使用后大概率提高获得稀有精灵蛋的获得概率（原价45米币，特惠5.5折）"/>
+	<Mall ItemID="360032 360033 360034" count="5 5 5" MerchandiseID="410138" ResourceId="360036" Name="3倍经验超值礼包" Des="特卖礼包装，使用激活摩尔经验3倍、精灵经验3倍、技能经验3倍（原价24米币，特惠8折），爽完练级必备的极品。"/>
+	<Mall ItemID="360007 360008 360009 360010" count="2 5 3 1" MerchandiseID="410139" ResourceId="360037" Name="重置丸超值礼包" Des="特卖礼包装，使用可以对角色和精灵的成长点进行重置，让你精灵更加强大（原价32.5米币，特惠5折）"/>
+
+	<Mall ItemID="360046" MerchandiseID="410140"/>
+	<Mall ItemID="360047" MerchandiseID="410141"/>
+	<Mall ItemID="147048" MerchandiseID="410142"/>
+	<Mall ItemID="147049" MerchandiseID="410143"/>
+	<Mall ItemID="147050" MerchandiseID="410144"/>
+	<Mall ItemID="147051" MerchandiseID="410145"/>
+	<Mall ItemID="147052" MerchandiseID="410146"/>
+	<Mall ItemID="147048 147049 147050 147051 147052" count="1 1 1 1 1" MerchandiseID="410147" ResourceId="360039" Name="金牛座套装" Des="星座套装系列，金牛座套装"/>
+	<Mall ItemID="270057" MerchandiseID="410148"/>
+	<Mall ItemID="320006" MerchandiseID="410149"/>
+	<Mall ItemID="89007" MerchandiseID="410150"/>
+
+	<!--2013.05.08 鲸头鹳套装-->
+	<Mall ItemID="80082" MerchandiseID="410151"/>
+	<Mall ItemID="80083" MerchandiseID="410152"/>
+	<Mall ItemID="80084" MerchandiseID="410153"/>
+	<Mall ItemID="80085" MerchandiseID="410154"/>
+	<Mall ItemID="80086" MerchandiseID="410155"/>
+ 
+ </Malls>

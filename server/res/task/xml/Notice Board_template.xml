@@ -1,0 +1,25 @@
+<task id="10001">
+	<taskDes>
+		<![CDATA[看到听到的不一定是真相，擦亮眼睛，摩尔王国广场的公告栏上出现了没有署名的“神秘贴士“，去看看上面写了什么呢？$$]]>
+        <![CDATA[从公告栏的“神秘贴士”得知未署名的“神秘人”在勇敢者旅馆二楼等着你……]]>
+	</taskDes>
+	<taskPro>
+		<!--type:0任务类型,npcId:任务目标，action:触发的动作,needRes和needResNum接受此任务所需要物品和数量，unResAct如果没有相应的物品所触发的动作,-->
+		<pro type="0" parent="" npcID="300" action="0" needRes="" needResNum="" unResAction="" />
+		<pro type="0" parent="0" npcID="300" action="0" needRes="" needResNum="" unResAction="" />
+	</taskPro>
+	<actions>
+		<!--type:0对话，1，播放动画,2,显示通用面板-->
+		<proAction id="0" type="0" npcID="15" answer="嘿嘿O(∩_∩)O！" to="a1">
+			<des>
+				<![CDATA[15#今天你小心谨慎的执行任务了吗？又完成任务了？（挺厉害的嘛。/这次算你运气好。）]]>
+			</des>
+		</proAction>
+		<proAction id="1" type="2" panel="PublicShouLiModule" data="10001" to="a2" />
+		<proAction id="2" type="0" npcID="15" answer="O(∩_∩)O哈哈！" to="c">
+			<des>
+				<![CDATA[1#这些是你的赏星奖励，可恶太令人羡慕了……都拿去吧！好好使用吧！]]>
+			</des>
+		</proAction>
+	</actions>
+</task>

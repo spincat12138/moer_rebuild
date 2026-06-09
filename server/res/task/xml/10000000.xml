@@ -1,0 +1,42 @@
+<task id="1">
+	<taskDes>
+		<![CDATA[吉普豆村？这是怎么回事？！]]>
+	</taskDes>
+	<taskPro>
+		<!--type:0任务类型,npcId:任务目标，action:触发的动作,needRes和needResNum接受此任务所需要物品和数量，resId和resNum务步骤得到的物品和数量unResAct如果没有相应的物品所触发的动作,-->
+		<pro type="0" parent="" npcId="1" action="2" bossID="" bossNum="" needRes="" needResNum=""  resId="" resNum="" unResAction=""/>
+		<pro type="0" parent="0" npcId="1" action="5" needRes="" needResNum="" unResAction="" resId="" resNum=""/>
+		<pro type="0" parent="1" npcId="1" action="6" needRes="" needResNum="" unResAction="" resId="" resNum=""/>
+		<!-- 对战 enemyID:怪物ID.这里野狗ID：10001 num:数量 10-->
+		<pro type="1" parent="2" enemyID="10001" num="10" alert="打到狗了，回去给xx吧"/>
+		<!-- 跑地图 mapID：地图ID point坐标点离它xx距离内算完成-->
+		<pro type="2" parent="2" mapID="1" point="100,200" alert="找到了"/>
+		<!-- 寻找 mapID:地图ID，res：所要寻找的物品。-->
+		<pro type="3" parent="2" mapID="1" res="hua_mc" alert="找到xx了，快回去找xx吧。"/>
+		<!-- 合成，身上有此物品就算玩成任务  resID物品ID多物品以逗号分开，num：物品数量,到此步时或背包物品更改时判断-->
+		<pro type="4" parent="2" resID="20000,20001" num="2,1"/>
+		<!--action = "0"-->
+		<pro type="5" parent="1" npcId="n" action="4"/>
+	</taskPro>
+	<action>
+		<!--type:动作类型-->
+		<!--场景动画,动画格式要统一-->
+		<proAction id="0" type="1" name=""/>
+		<!--显示面板,面板格式要统一 后面是是否+有动画及名字-->
+		<proAction id="1" type="2" panel="RoleShowerBagModule" to="e1"/>
+		<!--npc:说话者 con:说话内容 answer:结果选择 to:结果,s+id:接受当前任务前跳到别一个动作，o:退出,e:完成当前任务步骤，t+任务ID,完成此任务，接受另一个任务，p+任务步骤,完成此步骤，跳到另一个步骤-->
+		<proAction id="2" type="0" npc="1" answer="接,不接" to="s3,o">
+			<des>
+				<![CDATA[吉普豆村？这是怎么回事？！$$]]>
+				<![CDATA[地道冒险真是不得了，就这么跟着皮皮克克回到皮皮克克的家“吉普豆村”，和皮皮克克一起回家休息一下吧！$$]]>
+				<![CDATA[原来是调皮离家出走……这个皮皮克克唷，快让琪琪姐姐帮忙恢复体力振作精神吧！$$]]>
+				<![CDATA[体力恢复咯！精神百倍~！琪琪姐姐好像有什么话要和我说呢，和姐姐聊聊吧。$$]]>
+				<![CDATA[从琪琪姐姐那儿得到了衣服和笔记本礼物，吉普豆村倒底发生了什么？快去找住在隔壁土豆屋的村长吧！]]>
+			</des>
+		</proAction>
+		<!--type为3时，直接执行动作-->
+		<proAction id="3" type="3" to="s0" />
+		<!--type为4时，调用mode面版-->
+		<proAction id="3" type="4" taskID="10003"/>
+	</action>
+</task>

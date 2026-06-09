@@ -12,6 +12,21 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def server_path(*parts: str) -> str:
+    return os.path.join(BASE_DIR, *parts)
+
+
+def server_res_path(*parts: str) -> str:
+    return server_path("res", *parts)
+
+
+def client_core_config_path(filename: str) -> str:
+    return server_res_path("config", "client_core", filename)
+
+
 CMD_GET_AUTH_PIC = 101
 CMD_MAIN_LOGIN_IN = 103
 CMD_COMMEND_ONLINE = 105
@@ -123,8 +138,8 @@ POST_TUTORIAL_MAP_ID = 11104
 POST_TUTORIAL_POS_X = 554
 POST_TUTORIAL_POS_Y = 253
 TASK_STATE_DISABLE_FINISH = 2
-TASK_SUMMARY_XML_PATH = os.path.join("res", "task", "summary.xml")
-TASK_XML_DIR = os.path.join("res", "task", "xml2")
+TASK_SUMMARY_XML_PATH = server_res_path("task", "summary.xml")
+TASK_XML_DIR = server_res_path("task", "xml2")
 TASK_BUFFER_MAX_STEPS = 10
 TASK_BUFFER_MONSTER_ID_OFFSET = 1 + TASK_BUFFER_MAX_STEPS + 36
 TASK_BUFFER_MONSTER_COUNT_OFFSET = 1 + TASK_BUFFER_MAX_STEPS + 40
@@ -219,33 +234,19 @@ PET_RESET_ATTRIBUTE_FLAG_DIRECT = PET_RESET_ATTRIBUTE_FLAG_INDEX
 PET_RESET_ATTRIBUTE_FLAG_MASK = 1 << PET_RESET_ATTRIBUTE_FLAG_INDEX
 PET_RESET_ATTRIBUTE_FLAG = PET_RESET_ATTRIBUTE_FLAG_DIRECT | PET_RESET_ATTRIBUTE_FLAG_MASK
 PET_MAX_LEVEL = 99
-MALL_MODULE_XML_PATH = os.path.join("res", "config", "mallmodule.xml")
-COMMODITY_XML_PATH = os.path.join("res", "config", "commodity.xml")
-EQUIP_XML_PATH = os.path.join("res", "config", "equip.xml")
-PROFESSION_XML_PATH = os.path.join("res", "config", "professtion.xml")
-TITLE_XML_PATH = os.path.join("res", "config", "titles.xml")
-PET_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "169_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls_com.mole2.core.config.xml.PetXMLConfig_baeatXmlCls.bin",
-)
-MYMAPS_XML_PATH = os.path.join("res", "config", "mymaps.xml")
-BEAST_GROUP_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "2_com.mole2.core.config.BeastgrpConfig_BeastClass_com.mole2.core.config.BeastgrpConfig_BeastClass.bin",
-)
-NPC_SKILLS_XML_PATH = os.path.join("res", "config", "npcSkills.xml")
-SKILL_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "157_com.mole2.core.config.SkillXMLConfig_skillXmlCls2_com.mole2.core.config.SkillXMLConfig_skillXmlCls2.bin",
-)
-BATTLE_ACTION_LIST_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "196_com.mole2.core.config.BattleActionListConfig_actionListClass_com.mole2.core.config.BattleActionListConfig_actionListClass.bin",
-)
+MALL_MODULE_XML_PATH = server_res_path("config", "mallmodule.xml")
+COMMODITY_XML_PATH = server_res_path("config", "commodity.xml")
+EQUIP_XML_PATH = server_res_path("config", "equip.xml")
+PROFESSION_XML_PATH = server_res_path("config", "professtion.xml")
+TITLE_XML_PATH = server_res_path("config", "titles.xml")
+PET_XML_PATH = client_core_config_path("pet.xml")
+MYMAPS_XML_PATH = server_res_path("config", "mymaps.xml")
+MAP_XML_DIR = server_res_path("map")
+MONSTERS_XML_PATH = server_res_path("config", "monsters.xml")
+BEAST_GROUP_XML_PATH = client_core_config_path("beast_group.xml")
+NPC_SKILLS_XML_PATH = server_res_path("config", "npcSkills.xml")
+SKILL_XML_PATH = client_core_config_path("skill.xml")
+BATTLE_ACTION_LIST_XML_PATH = client_core_config_path("battle_action_list.xml")
 DEFAULT_ROLE_SKILL_LEVEL = 1
 DEFAULT_ROLE_SKILL_EXP = 0
 DEFAULT_TASK_REWARD_PET_LEVEL = 1
@@ -328,11 +329,7 @@ BATTLE_PROTECTOR_NONE = 0
 BATTLE_STATE2_ESCAPE_SUCCESS = 0x01
 BATTLE_STATE2_INJURED = 0x08
 BATTLE_STATE2_DEFENSE = 0x10
-LEVEL_EXP_XML_PATH = os.path.join(
-    "decompiled",
-    "ClientCoreDLL_binary",
-    "172_com.mole2.core.config.xml.LevelExp_expXmlCls_com.mole2.core.config.xml.LevelExp_expXmlCls.bin",
-)
+LEVEL_EXP_XML_PATH = client_core_config_path("level_exp.xml")
 MAX_MAP_POS = 5000
 POLICY_RESPONSE = (
     b'<?xml version="1.0"?>'
@@ -1863,7 +1860,7 @@ class HeroLoginServer:
         port: int,
         game_ip: str,
         game_port: int,
-        db_path: str = "moer_server.sqlite3",
+        db_path: str = server_path("data.sqlite3"),
     ):
         self.host = host
         self.port = port
@@ -2848,12 +2845,13 @@ class HeroLoginServer:
             action_level,
             action_kind,
         )
-        actor_mp_change = -self.spend_player_battle_actor_mp(
+        self.spend_player_battle_actor_mp(
             user_id,
             action.pet_id,
             action_type,
             action_level,
         )
+        actor_mp_change = 0
         if action_kind == BATTLE_ACTION_TYPE_HP_RECOVER:
             target_user_id, target_pet_id = self.select_friendly_battle_target(
                 user_id,
@@ -3443,11 +3441,12 @@ class HeroLoginServer:
             battle_state.defending_pet_ids.add(monster.pet_id)
             return None
 
-        actor_mp_change = -self.spend_monster_battle_actor_mp(
+        self.spend_monster_battle_actor_mp(
             monster,
             action_type,
             action_level,
         )
+        actor_mp_change = 0
         if action_type == BATTLE_PET_CHASE_SKILL_ID:
             return self.resolve_monster_chase_battle_action(
                 user_id,
@@ -7540,7 +7539,7 @@ def level_from_total_exp(
     return level
 
 
-def load_task_end_nodes(path: str = os.path.join("res", "task", "summary.xml")) -> Dict[int, Set[int]]:
+def load_task_end_nodes(path: str = TASK_SUMMARY_XML_PATH) -> Dict[int, Set[int]]:
     end_nodes: Dict[int, Set[int]] = {}
     try:
         tree = ET.parse(path)
@@ -7580,11 +7579,11 @@ def is_valid_map_position(pos_x: int, pos_y: int) -> bool:
 
 
 def is_valid_map_id(map_id: int) -> bool:
-    return map_id > 0 and os.path.exists(os.path.join("res", "map", f"{map_id}.xml"))
+    return map_id > 0 and os.path.exists(os.path.join(MAP_XML_DIR, f"{map_id}.xml"))
 
 
 def get_map_default_position(map_id: int) -> Tuple[int, int]:
-    path = os.path.join("res", "map", f"{map_id}.xml")
+    path = os.path.join(MAP_XML_DIR, f"{map_id}.xml")
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError):
@@ -7973,10 +7972,9 @@ def get_map_monster_spawn_map() -> Dict[int, Tuple[MapMonsterSpawn, ...]]:
     spawns_by_map: Dict[int, List[MapMonsterSpawn]] = {}
     type_by_group: Dict[int, int] = {}
     count_by_group: Dict[int, int] = {}
-    path = os.path.join("res", "config", "monsters.xml")
-    if os.path.exists(path):
+    if os.path.exists(MONSTERS_XML_PATH):
         try:
-            root = ET.parse(path).getroot()
+            root = ET.parse(MONSTERS_XML_PATH).getroot()
             for map_node in root.findall("map"):
                 map_id = parse_int_attr(map_node, ("mapID", "MapID", "ID"), 0)
                 if map_id <= 0:
@@ -9855,7 +9853,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--game-port", type=int, default=8989)
     parser.add_argument(
         "--db",
-        default=os.environ.get("MOER_DB", "moer_server.sqlite3"),
+        default=os.environ.get("MOER_DB", server_path("data.sqlite3")),
         help="sqlite database path for persisted role, task, item, and equip data",
     )
     parser.add_argument("--log-level", default=os.environ.get("LOG_LEVEL", "INFO"))
