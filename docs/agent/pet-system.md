@@ -82,16 +82,43 @@ server\decompiled\ClientCoreDLL_binary\169_com.mole2.core.config.xml.PetXMLConfi
 - `Desc`：宠物描述。
 - `ResID`：存在时用于覆盖资源 ID；客户端 `getPetResID()` 会优先返回 `ResID`。
 
-五项种族基数的客户端换算逻辑见 `PetXMLConfig.getPetPhysiFactor()`、`getPetStrenFactor()`、`getPetEndurFactor()`、`getPetQuickFactor()`、`getPetIntelFactor()`：
+五项基数与成长规则：
 
 ```text
-small = raw // 10
-raw % 10 in [3, 7] -> small + 0.5
-raw % 10 in [0, 2] -> small
-raw % 10 in [8, 9] -> small + 1
+成长 = 体基数 + 力基数 + 耐基数 + 敏基数 + 智基数
+满成长值 = pet.xml 中标准五项基数之和
 ```
 
-例如 `PhysiFactor="23"` 会显示/计算为 `2.5`，`IntelFactor="5"` 会显示/计算为 `0.5`。后续涉及宠物初始值、成长展示、偏向判断或图鉴资料时，应先查该 XML 和客户端 `PetXMLConfig`/`PetInfoUtils`，不要从现有数据库五维反推静态配置。
+`pet.xml` 中的 `PhysiFactor/StrenFactor/EndurFactor/QuickFactor/IntelFactor` 是该宠物的标准五项基数。实际宠物五项基数允许在一定范围内波动，但五项基础基数之和必须等于该宠物成长值；没有明确随机规则时，服务端按 `pet.xml` 标准基数生成。后天分配的努力点不计入成长值。
+
+这里的五项基数和成长值描述的是宠物 `1` 级基础。升级后，服务端按以下规则增加当前等级的五项基础总点数：
+
+```text
+0转每升1级，五项基础总点数平均增加 = 0.045 * 成长
+当前等级五项基础总点数 = 成长 / 5 + (level - 1) * 0.045 * 成长
+```
+
+服务端内部用基数存储，点数和基数换算比例为 `1 点 = 5 基数`，因此每升 1 级对应总基数平均增加 `0.225 * 成长`。新增的等级基础基数按宠物 1 级五项基数比例分配；转生后使用转生后的 `grow_value` 继续套用该规则。
+
+服务端 `PetInfo.physique/strength/endurance/quick/intelligence` 存储当前等级有效五项基数，不存储面板显示点数。当前等级有效五项基数包含 `1` 级基础、等级成长和已分配努力点；`grow_value` 始终表示 `1` 级基础成长，不得用当前等级五项总和覆盖。面板左侧显示值由有效基数除以 `5` 后取整得到；右侧能力值计算必须使用除以 `5` 后带小数的实际点数。
+
+```text
+体力 = 体基数 / 5
+力量 = 力基数 / 5
+耐力 = 耐基数 / 5
+敏捷 = 敏基数 / 5
+智力 = 智基数 / 5
+
+生命 = 40*体力 + 10*力量 + 15*耐力 + 15*敏捷 + 5*智力 + 100
+攻击 = 1*体力 + 13.5*力量 + 1.5*耐力 + 1.5*敏捷 + 1*智力 + 100
+防御 = 1*体力 + 1.5*力量 + 15*耐力 + 1.5*敏捷 + 1*智力 + 100
+速度 = 0.5*体力 + 1*力量 + 1*耐力 + 10*敏捷 + 0.5*智力 + 100
+魔力 = 1*体力 + 2*力量 + 2*耐力 + 2*敏捷 + 10*智力 + 20
+恢复力 = 0.8*体力 - 0.1*力量 - 0.1*耐力 + 0.2*敏捷 - 0.3*智力 + 100
+精神 = -0.3*体力 - 0.1*力量 + 0.2*耐力 - 0.1*敏捷 + 0.8*智力 + 100
+```
+
+协议返回给客户端的五维字段应为 `int(基数 / 5)`，用于面板显示；服务端派生属性计算不能使用该取整值。后续涉及宠物初始值、成长展示、偏向判断或图鉴资料时，应先查该 XML 和客户端 `PetXMLConfig`/`PetInfoUtils`，不要从现有数据库五维反推静态配置。
 
 ## 宠物协议
 
@@ -184,7 +211,7 @@ petLocation:uint
 - `attr_point_quick`
 - `attr_point_intelligence`
 
-五个 `attr_point_*` 分布字段的总和应等于 `attr_point_applied`。重置配点时必须按这些分布字段逐项扣回，不能再按当前力量/智力或主属性猜测扣点。
+五个 `attr_point_*` 分布字段的总和应等于 `attr_point_applied`。每分配 `1` 点努力值，应给对应五项基数增加 `5`。重置配点时必须按这些分布字段逐项扣回 `分布点数 * 5`，保留宠物自身波动后的基础基数，不能再按当前力量/智力或主属性猜测扣点。
 
 旧数据库没有分布记录时，加载宠物时可用归一化逻辑从当前五维中保守推断一次，并写回数据库；之后所有手动加点、推荐加点、重置都应维护这份分布记录。
 
@@ -269,7 +296,7 @@ intelligence:ushort
 重置宠物配点时：
 
 1. 先归一化努力值池和分布字段。
-2. 按五项分布字段从 `physique/strength/endurance/quick/intelligence` 中扣回。
+2. 按五项分布字段从 `physique/strength/endurance/quick/intelligence` 中扣回 `分布点数 * 5`。
 3. 清空五项分布字段。
 4. 设置 `attr_point_applied = 0`。
 5. 设置 `attr_point_remain = total_pet_attr_points_for_level(pet.level)`。
@@ -308,7 +335,7 @@ PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
 
 技能数据统一写入 `pet_skills`，通过 `pack_pet_info()` 随 `PetInfo` 返回给客户端显示。不要在多个 handler 中维护独立技能列表。
 
-客户端使用 `SkillsManager.checkGiftSkill()` 区分天赋技能和后天技能：`SkillInfo.currentExp != 0` 会被视为天赋技能，`currentExp == 0` 会被视为后天技能。因此初始化宠物天赋技能时，写入 `pet_skills.experience` 必须为非零值；否则即使命中 `TalentSkill` ID，也会显示到后天技能区域。当前手动初始化宠物按 `TalentSkill` 候选列表前两个作为初始天赋技能。
+客户端使用 `SkillsManager.checkGiftSkill()` 区分天赋技能和后天技能：`SkillInfo.currentExp != 0` 会被视为天赋技能，`currentExp == 0` 会被视为后天技能。因此初始化宠物天赋技能、转生重置技能等级、修复旧数据时，写入 `pet_skills.experience` 必须为非零值；否则即使命中 `TalentSkill` ID，也会显示到后天技能区域。服务端数据库约定为：命中该宠物 `TalentSkill` 列表的天赋技能固定存 `pet_skills.level = 99`、`experience = 1`，只作为存储标记；普通技能按真实等级存 `level`，并存 `experience = 0`。返回给客户端和战斗使用的天赋技能实际等级由服务端按宠物当前等级实时计算，不把数据库里的 `99` 当作实际技能等级。当前手动初始化宠物按 `TalentSkill` 候选列表前两个作为初始天赋技能。
 
 ## 宠物转生协议
 
@@ -319,6 +346,8 @@ PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
 - 命令：`CMD_DO_PET_REINCARNATION = 4003`
 - 请求体：`petID:uint`
 - 响应体：完整 `PetInfo`
+- `PetInfo.isReincarnationEnable` 是协议展示字段，由服务端按人物是否拥有 `100009 精灵转生`、宠物等级是否大于等于 `50 + reincarnation_degree * 5`、转生次数是否小于 `10` 实时计算；不要在 SQLite 中持久化 `reincarnation_enabled`。
+- 经验树 `1036` 只更新等级、经验、剩余点数和血蓝，不会刷新完整 `PetInfo.isReincarnationEnable`；PetBag 转生按钮判断应按当前等级和人物技能本地重算，避免刚到 `50/55/...` 级时拿到旧的 false 标记。
 - 转生后：
   - `level = 1`
   - `experience = 0`
@@ -326,11 +355,17 @@ PET_RESET_ATTRIBUTE_FLAG = 8 | 256 = 264
   - `attr_point_applied = 0`
   - 五项配点分布字段全部清零
   - `reincarnation_degree += 1`
-  - `additional_growth += 25`
-  - `grow_value += 25`
+  - `grow_value = int(转生前成长 * 1.03)`，服务端用整数比例 `103 / 100` 计算，避免浮点误差
+  - `additional_growth += 本次转生后的成长 - 转生前成长`
   - 重算派生属性
 
-等级限制、最大转生次数和错误码在 `server/server.py` 常量与 handler 中维护。修改时注意不要清掉数据库里已有技能。
+服务端需要与客户端转生规则保持一致：
+
+- 最大转生次数：`reincarnation_degree < 10`，服务端由 `PET_REINCARNATION_MAX_DEGREE = 10` 和 `handle_do_pet_reincarnation()` 检查。
+- 第 N 次转生等级门槛：`50 + reincarnation_degree * 5`，服务端由 `required_pet_reincarnation_level()` 计算，达到该等级即允许转生，不要求再多升 1 级。
+- 转生后宠物升级经验阈值：`int(getExpByLv(lv) * Math.pow(1.2, reincarnationTime))`，服务端由 `total_pet_level_exp()` 计算。
+
+错误码在 `server/server.py` 常量与 handler 中维护。修改时注意不要清掉数据库里已有技能。
 
 ## 经验树协议
 
@@ -414,6 +449,8 @@ experience:uint
 getPetExpBy(lv, reincarnationTime) =
   int(getExpByLv(lv) * Math.pow(1.2, reincarnationTime))
 ```
+
+宠物经验变化导致等级提升后，服务端应调用统一的运行时刷新逻辑，把五项基础总点数校准到 `成长 / 5 + (level - 1) * 0.045 * 成长` 对应的当前等级值，再重算右侧属性；`grow_value` 仍保持 1 级成长值。
 
 ## 修改流程
 

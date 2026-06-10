@@ -237,8 +237,12 @@ PET_REINCARNATION_BASE_LEVEL = 50
 PET_REINCARNATION_LEVEL_STEP = 5
 PET_REINCARNATION_MAX_REQUIRED_LEVEL = 95
 PET_REINCARNATION_MAX_DEGREE = 10
-PET_REINCARNATION_GROWTH_BONUS = 25
+PET_REINCARNATION_GROWTH_NUMERATOR = 103
+PET_REINCARNATION_GROWTH_DENOMINATOR = 100
 PET_REINCARNATION_SKILL_LEVEL = 1
+PET_REINCARNATION_ROLE_SKILL_ID = 100009
+PET_TALENT_SKILL_DB_LEVEL = 99
+PET_TALENT_SKILL_MARKER_EXP = 1
 PET_TALENT_SKILL_MAX_LEVEL = 10
 PET_INITIAL_ATTR_POINTS = 0
 PET_ATTR_POINTS_PER_LEVEL = 1
@@ -247,6 +251,9 @@ PET_RESET_ATTRIBUTE_FLAG_DIRECT = PET_RESET_ATTRIBUTE_FLAG_INDEX
 PET_RESET_ATTRIBUTE_FLAG_MASK = 1 << PET_RESET_ATTRIBUTE_FLAG_INDEX
 PET_RESET_ATTRIBUTE_FLAG = PET_RESET_ATTRIBUTE_FLAG_DIRECT | PET_RESET_ATTRIBUTE_FLAG_MASK
 PET_MAX_LEVEL = 99
+PET_STAT_POINT_SCALE = 5
+PET_LEVEL_GROWTH_POINTS_NUMERATOR = 45
+PET_LEVEL_GROWTH_POINTS_DENOMINATOR = 1000
 MALL_MODULE_XML_PATH = server_res_path("config", "mallmodule.xml")
 COMMODITY_XML_PATH = server_res_path("config", "commodity.xml")
 EQUIP_XML_PATH = server_res_path("config", "equip.xml")
@@ -320,6 +327,7 @@ BATTLE_ACTION_TYPE_DEFENSE_STATE = 9
 BATTLE_ACTION_TYPE_STANDBY = 14
 BATTLE_ACTION_TYPE_HP_SUCK_ATTACK = 15
 BATTLE_ACTION_TYPE_ESCAPE = 16
+BATTLE_ACTION_APPLY_TARGET_SELF = 1
 BATTLE_POS_FRONT_CENTER = 0
 BATTLE_POS_FRONT_RIGHT = 1
 BATTLE_POS_FRONT_LEFT = 2
@@ -552,7 +560,6 @@ class PetInfo:
     bisha: int = 0
     fight_back: int = 0
     grow_value: int = 0
-    reincarnation_enabled: bool = False
     reincarnation_degree: int = 0
     additional_growth: int = 0
     skills: Tuple[PetSkill, ...] = ()
@@ -898,7 +905,6 @@ PET_ATTR_STAT_COLUMNS = (
     "quick",
     "intelligence",
 )
-PET_ATTR_POINT_PAIRS = tuple(zip(PET_ATTR_STAT_COLUMNS, PET_ATTR_POINT_COLUMNS))
 
 PET_COLUMNS = (
     "pet_id",
@@ -940,7 +946,6 @@ PET_COLUMNS = (
     "bisha",
     "fight_back",
     "grow_value",
-    "reincarnation_enabled",
     "reincarnation_degree",
     "additional_growth",
 )
@@ -1046,7 +1051,6 @@ class ServerDatabase:
                 bisha INTEGER NOT NULL,
                 fight_back INTEGER NOT NULL,
                 grow_value INTEGER NOT NULL,
-                reincarnation_enabled INTEGER NOT NULL,
                 reincarnation_degree INTEGER NOT NULL,
                 additional_growth INTEGER NOT NULL,
                 PRIMARY KEY (user_id, pet_id)
@@ -1263,6 +1267,9 @@ class ServerDatabase:
         }
         rows = self.conn.execute("PRAGMA table_info(pets)").fetchall()
         existing_columns = {str(row[1]) for row in rows}
+        if "reincarnation_enabled" in existing_columns:
+            self.conn.execute("ALTER TABLE pets DROP COLUMN reincarnation_enabled")
+            existing_columns.remove("reincarnation_enabled")
         for old_name, new_name in rename_columns.items():
             if old_name in existing_columns and new_name not in existing_columns:
                 self.conn.execute(
@@ -1666,8 +1673,6 @@ class ServerDatabase:
                 value = row[index]
                 if column == "nick":
                     data[column] = value
-                elif column == "reincarnation_enabled":
-                    data[column] = bool(value)
                 else:
                     data[column] = int(value)
             pet_id = int(data["pet_id"])
@@ -1683,10 +1688,7 @@ class ServerDatabase:
         )
         values = [user_id]
         for column in PET_COLUMNS:
-            value = getattr(pet, column)
-            if column == "reincarnation_enabled":
-                value = 1 if value else 0
-            values.append(value)
+            values.append(getattr(pet, column))
         self.conn.execute(
             """
             INSERT INTO pets ({columns})
@@ -3644,7 +3646,10 @@ class HeroLoginServer:
             ),), actor_mp_change=actor_mp_change)
 
         if action_kind == BATTLE_ACTION_TYPE_HP_RECOVER:
-            target_monster = secrets.choice(self.get_alive_battle_monsters(battle_state))
+            if metadata is not None and metadata.apply_target == BATTLE_ACTION_APPLY_TARGET_SELF:
+                target_monster = monster
+            else:
+                target_monster = secrets.choice(self.get_alive_battle_monsters(battle_state))
             heal_hp = self.calculate_monster_battle_damage(monster, action_level)
             target_monster.hp = min(target_monster.hp_max, target_monster.hp + heal_hp)
             battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
@@ -4452,7 +4457,11 @@ class HeroLoginServer:
             consumed,
             restored,
         )
-        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=self.pack_pet_info_for_user(packet.user_id, pet),
+        )
 
     def handle_person_pet_reset_attribute(self, packet: Packet) -> bytes:
         target_id = read_uint(packet.body, 0, 0)
@@ -4574,7 +4583,7 @@ class HeroLoginServer:
         pets = self.get_bag_pets(packet.user_id)
         body = struct.pack(">I", len(pets))
         for pet in pets:
-            body += pack_pet_info(pet)
+            body += self.pack_pet_info_for_user(packet.user_id, pet)
         logging.info("pet list user=%s count=%s", packet.user_id, len(pets))
         return pack_packet(packet.cmd, packet.user_id, body=body)
 
@@ -4584,7 +4593,11 @@ class HeroLoginServer:
         if pet is None:
             logging.warning("unknown pet info request user=%s pet=%s", packet.user_id, pet_id)
             return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
-        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=self.pack_pet_info_for_user(packet.user_id, pet),
+        )
 
     def handle_pet_follow(self, packet: Packet) -> bytes:
         pet_id = read_uint(packet.body, 0, 0)
@@ -4900,7 +4913,16 @@ class HeroLoginServer:
             )
             return pack_packet(packet.cmd, packet.user_id, result=0, error=200610)
         required_level = required_pet_reincarnation_level(pet.reincarnation_degree)
-        if pet.level < required_level:
+        role_skills = self.get_role_skills(packet.user_id)
+        if not has_pet_reincarnation_skill(role_skills):
+            logging.warning(
+                "pet reincarnation missing role skill user=%s pet=%s skill=%s",
+                packet.user_id,
+                pet.pet_id,
+                PET_REINCARNATION_ROLE_SKILL_ID,
+            )
+            return pack_packet(packet.cmd, packet.user_id, result=0, error=200611)
+        if not can_pet_reincarnate(role_skills, pet):
             logging.warning(
                 "pet reincarnation level too low user=%s pet=%s level=%s required=%s",
                 packet.user_id,
@@ -4911,20 +4933,25 @@ class HeroLoginServer:
             return pack_packet(packet.cmd, packet.user_id, result=0, error=200611)
 
         old_level = pet.level
-        old_growth = pet.grow_value
+        base_stats = pet_level_one_base_stats(pet)
+        old_growth = max(0, int(pet.grow_value))
+        if old_growth <= 0:
+            old_growth = pet_growth_value_from_base_stats(base_stats)
+        new_growth = pet_reincarnation_growth_after(old_growth)
+        growth_bonus = pet_reincarnation_growth_bonus(old_growth)
         pet.level = 1
         pet.experience = 0
         pet.attr_point_remain = 0
         pet.attr_point_applied = 0
         set_pet_attr_point_allocations(pet, (0, 0, 0, 0, 0))
+        base_stats = scale_pet_base_stats_to_total(base_stats, new_growth)
+        set_pet_stats_from_base(pet, base_stats, grow_value=new_growth)
         pet.injury_lv = 0
-        pet.reincarnation_enabled = True
         pet.reincarnation_degree = min(
             PET_REINCARNATION_MAX_DEGREE,
             pet.reincarnation_degree + 1,
         )
-        pet.additional_growth += PET_REINCARNATION_GROWTH_BONUS
-        pet.grow_value += PET_REINCARNATION_GROWTH_BONUS
+        pet.additional_growth += growth_bonus
         reset_pet_skills_for_reincarnation(pet)
         refresh_pet_derived_stats(pet)
         self.db.save_pet(packet.user_id, pet)
@@ -4938,7 +4965,11 @@ class HeroLoginServer:
             pet.grow_value,
             len(pet.skills),
         )
-        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=self.pack_pet_info_for_user(packet.user_id, pet),
+        )
 
     def handle_skill_getlist(self, packet: Packet) -> bytes:
         host_id = read_uint(packet.body, 0, 0)
@@ -5124,7 +5155,14 @@ class HeroLoginServer:
             skill for skill in pet.skills
             if skill.skill_id != skill_id
         ]
-        skills.append(PetSkill(skill_id=skill_id, level=skill_level, experience=0))
+        skills.append(
+            stored_pet_skill_for_context(
+                pet,
+                skill_id,
+                skill_level,
+                0,
+            )
+        )
         pet.skills = tuple(skills)
         self.db.save_pet(packet.user_id, pet)
 
@@ -5164,7 +5202,11 @@ class HeroLoginServer:
             is_magic_pet_for_auto_attr(pet),
             pet.attr_point_remain,
         )
-        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=self.pack_pet_info_for_user(packet.user_id, pet),
+        )
 
     def handle_pet_allocate_attrpoints(self, packet: Packet) -> bytes:
         pet_id = read_uint(packet.body, 0, 0)
@@ -5190,7 +5232,11 @@ class HeroLoginServer:
             applied,
             pet.attr_point_remain,
         )
-        return pack_packet(packet.cmd, packet.user_id, body=pack_pet_info(pet))
+        return pack_packet(
+            packet.cmd,
+            packet.user_id,
+            body=self.pack_pet_info_for_user(packet.user_id, pet),
+        )
 
     def handle_skill_pet_del(self, packet: Packet) -> bytes:
         pet_id = read_uint(packet.body, 0, 0)
@@ -5229,7 +5275,12 @@ class HeroLoginServer:
             return pack_packet(packet.cmd, packet.user_id, result=0, error=1)
 
         pet.skills = tuple(
-            PetSkill(skill_id=skill.skill_id, level=skill.level, experience=0)
+            stored_pet_skill_for_context(
+                pet,
+                skill.skill_id,
+                skill.level,
+                0,
+            )
             for skill in pet.skills
         )
         self.db.save_pet(packet.user_id, pet)
@@ -5679,6 +5730,12 @@ class HeroLoginServer:
             self.role_skills[user_id] = skills
         return self.role_skills[user_id]
 
+    def pack_pet_info_for_user(self, user_id: int, pet: PetInfo) -> bytes:
+        return pack_pet_info(
+            pet,
+            can_pet_reincarnate(self.get_role_skills(user_id), pet),
+        )
+
     def get_role_skill_state(self, user_id: int) -> RoleSkillState:
         if user_id not in self.role_skill_states:
             self.role_skill_states[user_id] = self.db.load_role_skill_state(user_id)
@@ -6046,7 +6103,12 @@ class HeroLoginServer:
         if user_id not in self.pet_infos:
             self.pet_infos[user_id] = self.db.load_pets(user_id)
             for pet in self.pet_infos[user_id].values():
-                if normalize_pet_attr_point_pool(pet):
+                changed = normalize_pet_attr_point_pool(pet)
+                if normalize_pet_skill_storage(pet):
+                    changed = True
+                if refresh_pet_runtime_stats(pet):
+                    changed = True
+                if changed:
                     self.db.save_pet(user_id, pet)
         return self.pet_infos[user_id]
 
@@ -6130,7 +6192,7 @@ class HeroLoginServer:
                 max(0, pet.attr_point_remain) + gained_points,
             )
             pet.flag |= PET_RESET_ATTRIBUTE_FLAG
-        refresh_pet_derived_stats(pet)
+        refresh_pet_runtime_stats(pet)
         self.db.save_pet(user_id, pet)
         return pet
 
@@ -6510,7 +6572,7 @@ def infer_pet_attr_point_allocations(
 
     weighted_stats = []
     for index, stat_name in enumerate(PET_ATTR_STAT_COLUMNS):
-        current_value = max(0, int(getattr(pet, stat_name)))
+        current_value = pet_stat_display_value(getattr(pet, stat_name))
         capacity = max(0, current_value - allocations[index])
         weighted_stats.append((capacity, index))
     weighted_stats.sort(reverse=True)
@@ -6624,7 +6686,19 @@ def get_pet_talent_skill_ids() -> Dict[int, Tuple[int, ...]]:
 
 
 def pet_factor_to_initial_stat(value: int) -> int:
-    return max(1, int(value)) * 5
+    return max(0, int(value))
+
+
+def pet_initial_stats_from_node(
+    pet_node: ET.Element,
+) -> Tuple[int, int, int, int, int]:
+    return (
+        pet_factor_to_initial_stat(parse_int_attr(pet_node, ("PhysiFactor",), 20)),
+        pet_factor_to_initial_stat(parse_int_attr(pet_node, ("StrenFactor",), 20)),
+        pet_factor_to_initial_stat(parse_int_attr(pet_node, ("EndurFactor",), 20)),
+        pet_factor_to_initial_stat(parse_int_attr(pet_node, ("QuickFactor",), 20)),
+        pet_factor_to_initial_stat(parse_int_attr(pet_node, ("IntelFactor",), 20)),
+    )
 
 
 def parse_pet_skill_weights(pet_node: ET.Element) -> Tuple[Tuple[int, int], ...]:
@@ -6661,33 +6735,20 @@ def get_pet_metadata_map() -> Dict[int, PetMetadata]:
                 talent_skill_ids: Tuple[int, ...] = ()
                 if talent_node is not None:
                     talent_skill_ids = parse_int_list_attr(talent_node.get("ID", "") or "")
+                initial_stats = pet_initial_stats_from_node(pet_node)
                 metadata[type_id] = PetMetadata(
                     nick=name,
                     race=parse_int_attr(pet_node, ("Race",), 1),
-                    physique=pet_factor_to_initial_stat(
-                        parse_int_attr(pet_node, ("PhysiFactor",), 20)
-                    ),
-                    strength=pet_factor_to_initial_stat(
-                        parse_int_attr(pet_node, ("StrenFactor",), 20)
-                    ),
-                    endurance=pet_factor_to_initial_stat(
-                        parse_int_attr(pet_node, ("EndurFactor",), 20)
-                    ),
-                    quick=pet_factor_to_initial_stat(
-                        parse_int_attr(pet_node, ("QuickFactor",), 20)
-                    ),
-                    intelligence=pet_factor_to_initial_stat(
-                        parse_int_attr(pet_node, ("IntelFactor",), 20)
-                    ),
+                    physique=initial_stats[0],
+                    strength=initial_stats[1],
+                    endurance=initial_stats[2],
+                    quick=initial_stats[3],
+                    intelligence=initial_stats[4],
                     earth=parse_int_attr(pet_node, ("Earth",), 0),
                     water=parse_int_attr(pet_node, ("Water",), 0),
                     fire=parse_int_attr(pet_node, ("Fire",), 0),
                     wind=parse_int_attr(pet_node, ("Wind",), 0),
-                    grow_value=parse_int_attr(
-                        pet_node,
-                        ("GrowValue", "Grow"),
-                        DEFAULT_TASK_REWARD_PET_GROW_VALUE,
-                    ),
+                    grow_value=pet_growth_value_from_base_stats(initial_stats),
                     talent_skill_ids=talent_skill_ids,
                     battle_skill_weights=parse_pet_skill_weights(pet_node),
                 )
@@ -6713,9 +6774,262 @@ def get_pet_metadata(type_id: int) -> PetMetadata:
             water=0,
             fire=0,
             wind=0,
-            grow_value=DEFAULT_TASK_REWARD_PET_GROW_VALUE,
+            grow_value=500,
         ),
     )
+
+
+def pet_metadata_base_stats(type_id: int) -> Tuple[int, int, int, int, int]:
+    metadata = get_pet_metadata(type_id)
+    return (
+        metadata.physique,
+        metadata.strength,
+        metadata.endurance,
+        metadata.quick,
+        metadata.intelligence,
+    )
+
+
+def pet_stat_points(stat_basis: int) -> float:
+    return max(0, int(stat_basis)) / float(PET_STAT_POINT_SCALE)
+
+
+def pet_stat_display_value(stat_basis: int) -> int:
+    return int(pet_stat_points(stat_basis))
+
+
+def pet_stat_basis_from_allocated_points(points: int) -> int:
+    return max(0, int(points)) * PET_STAT_POINT_SCALE
+
+
+def total_pet_level_growth_basis(grow_value: int, level: int) -> int:
+    level_bonus = max(0, int(level) - 1)
+    return (
+        level_bonus
+        * max(0, int(grow_value))
+        * PET_STAT_POINT_SCALE
+        * PET_LEVEL_GROWTH_POINTS_NUMERATOR
+        // PET_LEVEL_GROWTH_POINTS_DENOMINATOR
+    )
+
+
+def pet_base_total_for_level(grow_value: int, level: int) -> int:
+    grow_value = max(0, int(grow_value))
+    return grow_value + total_pet_level_growth_basis(grow_value, level)
+
+
+def pet_base_stats_without_allocations(pet: PetInfo) -> Tuple[int, int, int, int, int]:
+    total_stats = (
+        max(0, int(pet.physique)),
+        max(0, int(pet.strength)),
+        max(0, int(pet.endurance)),
+        max(0, int(pet.quick)),
+        max(0, int(pet.intelligence)),
+    )
+    allocations = pet_attr_point_allocations(pet)
+    return tuple(
+        max(
+            0,
+            total_stats[index] - pet_stat_basis_from_allocated_points(allocations[index]),
+        )
+        for index in range(len(total_stats))
+    )  # type: ignore
+
+
+def pet_growth_value_from_base_stats(base_stats: Tuple[int, int, int, int, int]) -> int:
+    return sum(max(0, int(value)) for value in base_stats)
+
+
+def scale_pet_base_stats_to_total(
+    base_stats: Tuple[int, int, int, int, int], total: int
+) -> Tuple[int, int, int, int, int]:
+    total = max(0, int(total))
+    stats = [max(0, int(value)) for value in base_stats]
+    current_total = sum(stats)
+    if current_total == total:
+        return tuple(stats)  # type: ignore
+    if total <= 0:
+        return (0, 0, 0, 0, 0)
+    if current_total <= 0:
+        scaled = [total // len(stats) for _index in range(len(stats))]
+        for index in range(total % len(stats)):
+            scaled[index] += 1
+        return tuple(scaled)  # type: ignore
+
+    scaled = [total * value // current_total for value in stats]
+    distributed = sum(scaled)
+    remainders = sorted(
+        (
+            (total * stats[index]) % current_total,
+            index,
+        )
+        for index in range(len(stats))
+    )
+    for _remainder, index in reversed(remainders):
+        if distributed >= total:
+            break
+        scaled[index] += 1
+        distributed += 1
+    return tuple(scaled)  # type: ignore
+
+
+def pet_level_one_base_stats(pet: PetInfo) -> Tuple[int, int, int, int, int]:
+    current_base_stats = pet_base_stats_without_allocations(pet)
+    grow_value = max(0, int(pet.grow_value))
+    if grow_value <= 0:
+        grow_value = pet_growth_value_from_base_stats(current_base_stats)
+    return scale_pet_base_stats_to_total(current_base_stats, grow_value)
+
+
+def pet_base_stats_for_level(
+    pet: PetInfo, level: Optional[int] = None
+) -> Tuple[int, int, int, int, int]:
+    if level is None:
+        level = pet.level
+    current_base_stats = pet_base_stats_without_allocations(pet)
+    grow_value = max(0, int(pet.grow_value))
+    if grow_value <= 0:
+        grow_value = pet_growth_value_from_base_stats(current_base_stats)
+    return scale_pet_base_stats_to_total(
+        current_base_stats,
+        pet_base_total_for_level(grow_value, level),
+    )
+
+
+def set_pet_stats_from_base(
+    pet: PetInfo,
+    base_stats: Tuple[int, int, int, int, int],
+    allocations: Tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
+    grow_value: Optional[int] = None,
+) -> None:
+    pet.physique = (
+        max(0, int(base_stats[0]))
+        + pet_stat_basis_from_allocated_points(allocations[0])
+    )
+    pet.strength = (
+        max(0, int(base_stats[1]))
+        + pet_stat_basis_from_allocated_points(allocations[1])
+    )
+    pet.endurance = (
+        max(0, int(base_stats[2]))
+        + pet_stat_basis_from_allocated_points(allocations[2])
+    )
+    pet.quick = (
+        max(0, int(base_stats[3]))
+        + pet_stat_basis_from_allocated_points(allocations[3])
+    )
+    pet.intelligence = (
+        max(0, int(base_stats[4]))
+        + pet_stat_basis_from_allocated_points(allocations[4])
+    )
+    if grow_value is not None:
+        pet.grow_value = max(0, int(grow_value))
+
+
+def set_pet_stats_to_metadata_base(
+    pet: PetInfo,
+    allocations: Tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
+) -> None:
+    base_stats = pet_metadata_base_stats(pet.type_id)
+    set_pet_stats_from_base(
+        pet,
+        base_stats,
+        allocations,
+        pet_growth_value_from_base_stats(base_stats),
+    )
+
+
+def add_pet_growth_to_base_stats(
+    base_stats: Tuple[int, int, int, int, int],
+    amount: int,
+) -> Tuple[int, int, int, int, int]:
+    amount = max(0, int(amount))
+    stats = [max(0, int(value)) for value in base_stats]
+    if amount <= 0:
+        return tuple(stats)  # type: ignore
+
+    total = sum(stats)
+    if total <= 0:
+        for index in range(amount):
+            stats[index % len(stats)] += 1
+        return tuple(stats)  # type: ignore
+
+    increments = [amount * value // total for value in stats]
+    distributed = sum(increments)
+    remainders = sorted(
+        (
+            (amount * stats[index]) % total,
+            index,
+        )
+        for index in range(len(stats))
+    )
+    for _remainder, index in reversed(remainders):
+        if distributed >= amount:
+            break
+        increments[index] += 1
+        distributed += 1
+
+    return tuple(
+        stats[index] + increments[index] for index in range(len(stats))
+    )  # type: ignore
+
+
+def refresh_pet_runtime_stats(pet: PetInfo) -> bool:
+    old_values = (
+        pet.physique,
+        pet.strength,
+        pet.endurance,
+        pet.quick,
+        pet.intelligence,
+        pet.grow_value,
+        pet.hp,
+        pet.mp,
+        pet.hp_max,
+        pet.mp_max,
+        pet.attack_value,
+        pet.defense_value,
+        pet.speed,
+        pet.spirit,
+        pet.resume,
+        pet.hit_rate,
+        pet.avoid_rate,
+        pet.bisha,
+        pet.fight_back,
+    )
+    grow_value = max(0, int(pet.grow_value))
+    if grow_value <= 0:
+        grow_value = pet_growth_value_from_base_stats(
+            pet_base_stats_without_allocations(pet)
+        )
+    set_pet_stats_from_base(
+        pet,
+        pet_base_stats_for_level(pet),
+        pet_attr_point_allocations(pet),
+        grow_value,
+    )
+    refresh_pet_derived_stats(pet)
+    new_values = (
+        pet.physique,
+        pet.strength,
+        pet.endurance,
+        pet.quick,
+        pet.intelligence,
+        pet.grow_value,
+        pet.hp,
+        pet.mp,
+        pet.hp_max,
+        pet.mp_max,
+        pet.attack_value,
+        pet.defense_value,
+        pet.speed,
+        pet.spirit,
+        pet.resume,
+        pet.hit_rate,
+        pet.avoid_rate,
+        pet.bisha,
+        pet.fight_back,
+    )
+    return old_values != new_values
 
 
 def create_task_reward_pet(
@@ -6726,7 +7040,11 @@ def create_task_reward_pet(
     metadata = get_pet_metadata(type_id)
     level = max(1, min(PET_MAX_LEVEL, int(level)))
     skills = tuple(
-        PetSkill(skill_id=skill_id, level=1, experience=1)
+        PetSkill(
+            skill_id=skill_id,
+            level=PET_TALENT_SKILL_DB_LEVEL,
+            experience=PET_TALENT_SKILL_MARKER_EXP,
+        )
         for skill_id in metadata.talent_skill_ids[:DEFAULT_TASK_REWARD_PET_TALENT_SKILL_COUNT]
     )
     pet = PetInfo(
@@ -6749,13 +7067,56 @@ def create_task_reward_pet(
         grow_value=metadata.grow_value,
         skills=skills,
     )
-    refresh_pet_derived_stats(pet)
     normalize_pet_attr_point_pool(pet)
+    refresh_pet_runtime_stats(pet)
     return pet
 
 
 def is_pet_talent_skill(pet: PetInfo, skill_id: int) -> bool:
     return skill_id in get_pet_talent_skill_ids().get(pet.type_id, ())
+
+
+def pet_skill_reincarnation_exp(pet: PetInfo, skill: PetSkill) -> int:
+    if is_pet_talent_skill(pet, skill.skill_id):
+        return PET_TALENT_SKILL_MARKER_EXP
+    return 0
+
+
+def stored_pet_skill_for_context(
+    pet: PetInfo,
+    skill_id: int,
+    level: int,
+    experience: int = 0,
+) -> PetSkill:
+    if is_pet_talent_skill(pet, skill_id):
+        return PetSkill(
+            skill_id=skill_id,
+            level=PET_TALENT_SKILL_DB_LEVEL,
+            experience=PET_TALENT_SKILL_MARKER_EXP,
+        )
+    return PetSkill(
+        skill_id=skill_id,
+        level=max(1, int(level)),
+        experience=0,
+    )
+
+
+def normalize_pet_skill_storage(pet: PetInfo) -> bool:
+    skills = []
+    changed = False
+    for skill in pet.skills:
+        normalized = stored_pet_skill_for_context(
+            pet,
+            skill.skill_id,
+            skill.level,
+            skill.experience,
+        )
+        skills.append(normalized)
+        if normalized != skill:
+            changed = True
+    if changed:
+        pet.skills = tuple(skills)
+    return changed
 
 
 def pet_talent_skill_level_for_level(level: int) -> int:
@@ -6940,28 +7301,95 @@ def reset_role_attr_points(profile: RoleProfile) -> None:
 
 
 def refresh_pet_derived_stats(pet: PetInfo) -> None:
-    level = max(1, int(pet.level))
-    physique = max(0, int(pet.physique))
-    strength = max(0, int(pet.strength))
-    endurance = max(0, int(pet.endurance))
-    quick = max(0, int(pet.quick))
-    intelligence = max(0, int(pet.intelligence))
-    growth_bonus = max(0, int(pet.additional_growth))
-    level_bonus = max(0, level - 1)
+    physique = pet_stat_points(pet.physique)
+    strength = pet_stat_points(pet.strength)
+    endurance = pet_stat_points(pet.endurance)
+    quick = pet_stat_points(pet.quick)
+    intelligence = pet_stat_points(pet.intelligence)
 
-    pet.hp_max = max(1, 80 + physique * 4 + endurance * 2 + level_bonus * 8 + growth_bonus * 2)
-    pet.mp_max = max(1, 20 + intelligence * 3 + physique + level_bonus * 3 + growth_bonus)
+    pet.hp_max = max(
+        1,
+        int(
+            40 * physique
+            + 10 * strength
+            + 15 * endurance
+            + 15 * quick
+            + 5 * intelligence
+            + 100
+        ),
+    )
+    pet.mp_max = max(
+        1,
+        int(
+            physique
+            + 2 * strength
+            + 2 * endurance
+            + 2 * quick
+            + 10 * intelligence
+            + 20
+        ),
+    )
     pet.hp = pet.hp_max
     pet.mp = pet.mp_max
-    pet.attack_value = max(1, 20 + strength * 2 + level_bonus * 3 + growth_bonus)
-    pet.defense_value = max(1, 15 + endurance * 2 + level_bonus * 2 + growth_bonus)
-    pet.speed = max(1, 20 + quick * 2 + level_bonus * 2 + growth_bonus)
-    pet.spirit = max(1, 20 + intelligence * 2 + level_bonus * 2 + growth_bonus)
-    pet.resume = max(1, 20 + physique + endurance + level_bonus + growth_bonus)
-    pet.hit_rate = max(1, 80 + quick // 2)
-    pet.avoid_rate = max(0, quick // 3 + growth_bonus // 2)
-    pet.bisha = max(0, strength // 5 + growth_bonus // 4)
-    pet.fight_back = max(0, endurance // 6 + growth_bonus // 5)
+    pet.attack_value = max(
+        1,
+        int(
+            physique
+            + 13.5 * strength
+            + 1.5 * endurance
+            + 1.5 * quick
+            + intelligence
+            + 100
+        ),
+    )
+    pet.defense_value = max(
+        1,
+        int(
+            physique
+            + 1.5 * strength
+            + 15 * endurance
+            + 1.5 * quick
+            + intelligence
+            + 100
+        ),
+    )
+    pet.speed = max(
+        1,
+        int(
+            0.5 * physique
+            + strength
+            + endurance
+            + 10 * quick
+            + 0.5 * intelligence
+            + 100
+        ),
+    )
+    pet.spirit = max(
+        1,
+        int(
+            -0.3 * physique
+            - 0.1 * strength
+            + 0.2 * endurance
+            - 0.1 * quick
+            + 0.8 * intelligence
+            + 100
+        ),
+    )
+    pet.resume = max(
+        1,
+        int(
+            0.8 * physique
+            - 0.1 * strength
+            - 0.1 * endurance
+            + 0.2 * quick
+            - 0.3 * intelligence
+            + 100
+        ),
+    )
+    pet.hit_rate = max(1, 80 + int(quick) // 2)
+    pet.avoid_rate = max(0, int(quick) // 3)
+    pet.bisha = max(0, int(strength) // 5)
+    pet.fight_back = max(0, int(endurance) // 6)
 
 
 def apply_pet_auto_attr_points(pet: PetInfo) -> int:
@@ -6975,10 +7403,10 @@ def apply_pet_auto_attr_points(pet: PetInfo) -> int:
         return 0
 
     if is_magic_pet_for_auto_attr(pet):
-        pet.intelligence += available
+        pet.intelligence += pet_stat_basis_from_allocated_points(available)
         applied_allocations = (0, 0, 0, 0, available)
     else:
-        pet.strength += available
+        pet.strength += pet_stat_basis_from_allocated_points(available)
         applied_allocations = (0, available, 0, 0, 0)
 
     pet.attr_point_applied = applied + available
@@ -7000,11 +7428,11 @@ def apply_pet_attr_point_increments(
         applied.append(value)
         remaining -= value
 
-    pet.physique += applied[0]
-    pet.strength += applied[1]
-    pet.endurance += applied[2]
-    pet.quick += applied[3]
-    pet.intelligence += applied[4]
+    pet.physique += pet_stat_basis_from_allocated_points(applied[0])
+    pet.strength += pet_stat_basis_from_allocated_points(applied[1])
+    pet.endurance += pet_stat_basis_from_allocated_points(applied[2])
+    pet.quick += pet_stat_basis_from_allocated_points(applied[3])
+    pet.intelligence += pet_stat_basis_from_allocated_points(applied[4])
     pet.attr_point_remain = remaining
     pet.attr_point_applied += sum(applied)
     add_pet_attr_point_allocations(pet, tuple(applied))  # type: ignore
@@ -7015,33 +7443,25 @@ def apply_pet_attr_point_increments(
 def reset_pet_attr_points(pet: PetInfo) -> int:
     normalize_pet_attr_point_pool(pet)
     allowed = total_pet_attr_points_for_level(pet.level)
-    removed = retract_pet_attr_point_allocations(pet)
+    allocations = pet_attr_point_allocations(pet)
+    base_stats = pet_base_stats_without_allocations(pet)
+    removed = sum(allocations)
     pet.attr_point_applied = 0
     pet.attr_point_remain = allowed
     set_pet_attr_point_allocations(pet, (0, 0, 0, 0, 0))
+    set_pet_stats_from_base(pet, base_stats, grow_value=pet.grow_value)
     pet.flag |= PET_RESET_ATTRIBUTE_FLAG
     refresh_pet_derived_stats(pet)
     return removed
 
 
-def retract_pet_attr_point_allocations(pet: PetInfo) -> int:
-    removed = 0
-    for stat_name, point_name in PET_ATTR_POINT_PAIRS:
-        current_value = max(0, int(getattr(pet, stat_name)))
-        allocated = max(0, int(getattr(pet, point_name)))
-        decrement = min(current_value, allocated)
-        setattr(pet, stat_name, current_value - decrement)
-        setattr(pet, point_name, 0)
-        removed += decrement
-    return removed
-
-
 def reset_pet_skills_for_reincarnation(pet: PetInfo) -> None:
     pet.skills = tuple(
-        PetSkill(
-            skill_id=skill.skill_id,
-            level=PET_REINCARNATION_SKILL_LEVEL,
-            experience=0,
+        stored_pet_skill_for_context(
+            pet,
+            skill.skill_id,
+            PET_REINCARNATION_SKILL_LEVEL,
+            pet_skill_reincarnation_exp(pet, skill),
         )
         for skill in pet.skills
     )
@@ -7053,6 +7473,36 @@ def required_pet_reincarnation_level(reincarnation_degree: int) -> int:
         PET_REINCARNATION_BASE_LEVEL
         + max(0, int(reincarnation_degree)) * PET_REINCARNATION_LEVEL_STEP,
     )
+
+
+def has_pet_reincarnation_skill(role_skills: Dict[int, RoleSkill]) -> bool:
+    return PET_REINCARNATION_ROLE_SKILL_ID in role_skills
+
+
+def is_pet_reincarnation_level_met(pet: PetInfo) -> bool:
+    return pet.level >= required_pet_reincarnation_level(pet.reincarnation_degree)
+
+
+def can_pet_reincarnate(role_skills: Dict[int, RoleSkill], pet: PetInfo) -> bool:
+    if not has_pet_reincarnation_skill(role_skills):
+        return False
+    if pet.reincarnation_degree >= PET_REINCARNATION_MAX_DEGREE:
+        return False
+    return is_pet_reincarnation_level_met(pet)
+
+
+def pet_reincarnation_growth_after(grow_value: int) -> int:
+    grow_value = max(0, int(grow_value))
+    return (
+        grow_value
+        * PET_REINCARNATION_GROWTH_NUMERATOR
+        // PET_REINCARNATION_GROWTH_DENOMINATOR
+    )
+
+
+def pet_reincarnation_growth_bonus(grow_value: int) -> int:
+    grow_value = max(0, int(grow_value))
+    return max(0, pet_reincarnation_growth_after(grow_value) - grow_value)
 
 
 def normalize_role_progress(profile: RoleProfile) -> bool:
@@ -8272,7 +8722,7 @@ def create_battle_monster_state(
         wind=metadata.wind,
         grow_value=metadata.grow_value,
     )
-    refresh_pet_derived_stats(pet)
+    refresh_pet_runtime_stats(pet)
     hp_max = max(1, pet.hp_max * max(1, int(hp_coefficient)) // 1000)
     return BattleMonsterState(
         pet_id=pet_id,
@@ -8794,7 +9244,7 @@ def pack_reset_attr_point_response(
     )
 
 
-def pack_pet_info(pet: PetInfo) -> bytes:
+def pack_pet_info(pet: PetInfo, reincarnation_enabled: bool = False) -> bytes:
     body = struct.pack(
         ">IIBI",
         protocol_uint(pet.pet_id),
@@ -8806,11 +9256,11 @@ def pack_pet_info(pet: PetInfo) -> bytes:
     body += struct.pack(">II", protocol_uint(pet.level), protocol_uint(pet.experience))
     body += struct.pack(
         ">HHHHHHH",
-        protocol_ushort(pet.physique),
-        protocol_ushort(pet.strength),
-        protocol_ushort(pet.endurance),
-        protocol_ushort(pet.quick),
-        protocol_ushort(pet.intelligence),
+        protocol_ushort(pet_stat_display_value(pet.physique)),
+        protocol_ushort(pet_stat_display_value(pet.strength)),
+        protocol_ushort(pet_stat_display_value(pet.endurance)),
+        protocol_ushort(pet_stat_display_value(pet.quick)),
+        protocol_ushort(pet_stat_display_value(pet.intelligence)),
         protocol_ushort(pet.attr_point_remain),
         protocol_ushort(pet.attr_point_applied),
     )
@@ -8853,7 +9303,7 @@ def pack_pet_info(pet: PetInfo) -> bytes:
         )
     body += struct.pack(
         ">?BI",
-        bool(pet.reincarnation_enabled),
+        bool(reincarnation_enabled),
         protocol_ubyte(pet.reincarnation_degree),
         protocol_uint(pet.additional_growth),
     )
@@ -9145,7 +9595,7 @@ def pack_monster_battle_avatar(
             wind=metadata.wind,
             grow_value=metadata.grow_value,
         )
-        refresh_pet_derived_stats(temp_pet)
+        refresh_pet_runtime_stats(temp_pet)
         hp_max = temp_pet.hp_max
         if mp_max is None:
             mp_max = temp_pet.mp_max
