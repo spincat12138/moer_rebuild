@@ -75,12 +75,10 @@
 </Map>
 <Map ID="11221" Name="皇家卫队校场" Type="0" Area="100" />
 <Map ID="11222" Name="王国军营" Type="0" Area="100" BattleField="8" />
-<!--
 <Map ID="11223" Name="史诗战场" Type="0" Area="100" BattleField="8"/>
 <Map ID="11221" Name="勇士杯斗技场" Type="0" Area="100" >
 	<AdjacentMap ID="31201" CurX="-1" CurY="-1" DesX="400" DesY="400" />
 </Map>
--->
 <Map ID="11301" Name="皇宫花园" Area="100" Type="0" HomeRet="1" />
 <Map ID="11302" Name="勇士大厅" Area="100" Type="0"  HomeRet="1" />
 <Map ID="11303" Name="弓箭手协会" Area="100" Type="0" HomeRet="1"  BattleField="502"/>

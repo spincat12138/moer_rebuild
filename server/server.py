@@ -313,6 +313,10 @@ BATTLE_ROLE_POHUN_SKILL_ID = 501
 BATTLE_PET_CHASE_SKILL_ID = 5102
 BATTLE_PET_BENGYA_SKILL_ID = 5103
 BATTLE_PET_POHUN_SKILL_ID = 5501
+BATTLE_SINGLE_MAGIC_SKILL_IDS = (
+    2001, 2002, 2003, 2004,
+    7001, 7002, 7003, 7004,
+)
 BATTLE_T_SHAPE_MAGIC_SKILL_IDS = (
     2005, 2006, 2007, 2008,
     7005, 7006, 7007, 7008,
@@ -320,6 +324,64 @@ BATTLE_T_SHAPE_MAGIC_SKILL_IDS = (
 BATTLE_ALL_MAGIC_SKILL_IDS = (
     2009, 2010, 2011, 2012,
     7009, 7010, 7011, 7012,
+)
+BATTLE_MAGIC_SKILL_IDS = (
+    BATTLE_SINGLE_MAGIC_SKILL_IDS
+    + BATTLE_T_SHAPE_MAGIC_SKILL_IDS
+    + BATTLE_ALL_MAGIC_SKILL_IDS
+)
+BATTLE_MAGIC_SHAPE_NONE = 0
+BATTLE_MAGIC_SHAPE_SINGLE = 1
+BATTLE_MAGIC_SHAPE_T_SHAPE = 2
+BATTLE_MAGIC_SHAPE_ALL = 3
+BATTLE_MAGIC_CASTER_NORMAL = 0
+BATTLE_MAGIC_CASTER_STAFF_MAGE_PRIEST = 1
+BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY = 2
+BATTLE_WEAPON_STAFF = 3
+BATTLE_PROFESSION_MAGE = 3
+BATTLE_PROFESSION_PRIEST = 4
+BATTLE_PROFESSION_BLACK_MAGE_VALUES = (7, 128)
+BATTLE_PROFESSION_HOLY_WORD_VALUES = (8, 256)
+BATTLE_RACE_UNDEAD = 7
+BATTLE_MAGIC_BASE_DAMAGE_TABLES: Dict[Tuple[int, int], Tuple[int, ...]] = {
+    (BATTLE_MAGIC_SHAPE_SINGLE, BATTLE_MAGIC_CASTER_NORMAL): (
+        415, 715, 1015, 1315, 1615, 1915, 2215, 2515, 2815, 3115,
+    ),
+    (BATTLE_MAGIC_SHAPE_SINGLE, BATTLE_MAGIC_CASTER_STAFF_MAGE_PRIEST): (
+        524, 904, 1283, 1663, 2042, 2422, 2801, 3181, 3560, 3940,
+    ),
+    (BATTLE_MAGIC_SHAPE_SINGLE, BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY): (
+        620, 1068, 1517, 1965, 2414, 2862, 3311, 3759, 4208, 4656,
+    ),
+    (BATTLE_MAGIC_SHAPE_T_SHAPE, BATTLE_MAGIC_CASTER_NORMAL): (
+        249, 429, 609, 789, 969, 1149, 1329, 1509, 1689, 1869,
+    ),
+    (BATTLE_MAGIC_SHAPE_T_SHAPE, BATTLE_MAGIC_CASTER_STAFF_MAGE_PRIEST): (
+        314, 542, 770, 998, 1225, 1453, 1681, 1908, 2136, 2364,
+    ),
+    (BATTLE_MAGIC_SHAPE_T_SHAPE, BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY): (
+        372, 641, 910, 1179, 1448, 1717, 1986, 2255, 2525, 2794,
+    ),
+    (BATTLE_MAGIC_SHAPE_ALL, BATTLE_MAGIC_CASTER_NORMAL): (
+        166, 286, 406, 526, 646, 766, 886, 1006, 1126, 1246,
+    ),
+    (BATTLE_MAGIC_SHAPE_ALL, BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY): (
+        248, 427, 606, 786, 965, 1145, 1324, 1503, 1683, 1862,
+    ),
+}
+BATTLE_MAGIC_ATTACK_BOOST_DENOMINATORS: Dict[int, Tuple[int, ...]] = {
+    BATTLE_MAGIC_CASTER_STAFF_MAGE_PRIEST: (
+        11, 44, 77, 110, 143, 176, 209, 242, 275, 308,
+    ),
+    BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY: (
+        100, 390, 685, 975, 1270, 1560, 1855, 2145, 2440, 2730,
+    ),
+}
+BATTLE_MAGIC_SPIRIT_BOOST_DENOMINATORS = (
+    123, 143, 163, 183, 203, 223, 243, 263, 283, 303,
+)
+BATTLE_HOLY_UNDEAD_MULTIPLIERS = (
+    1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5, 1.55,
 )
 BATTLE_PET_HP_SUCK_ATTACK_SKILL_ID = 8701
 BATTLE_ROLE_BASE_SKILL_ID = 10
@@ -369,6 +431,14 @@ BATTLE_PROTECTOR_NONE = 0
 BATTLE_STATE2_ESCAPE_SUCCESS = 0x01
 BATTLE_STATE2_INJURED = 0x08
 BATTLE_STATE2_DEFENSE = 0x10
+BATTLE_STATE2_CRITICAL = 0x0400
+BATTLE_REAL_STAT_BASE = 1500.0
+BATTLE_REAL_STAT_SCALE = 0.3
+BATTLE_NORMAL_ATTACK_FACTOR = 3.5
+BATTLE_DEFENSE_FACTOR = 3.1
+BATTLE_CRITICAL_CRYSTAL_MULTIPLIER = 1.15
+BATTLE_CRITICAL_RATE_MAX = 100
+BATTLE_RACE_MULTIPLIERS: Dict[Tuple[int, int], float] = {}
 LEVEL_EXP_XML_PATH = client_core_config_path("level_exp.xml")
 MAX_MAP_POS = 5000
 POLICY_RESPONSE = (
@@ -528,6 +598,7 @@ class SkillMetadata:
     base_exp: int
     phase_levels_by_job: Dict[int, Tuple[int, ...]]
     mp_cost_by_job: Dict[int, Tuple[int, int]]
+    damage_ratios: Tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -535,6 +606,10 @@ class BattleActionMetadata:
     action_type: int
     apply_target: int
     apply_avatar: int
+    earth: int = 0
+    water: int = 0
+    fire: int = 0
+    wind: int = 0
 
 
 @dataclass
@@ -644,11 +719,24 @@ class BattleUnit:
     user_id: int
     pet_id: int
     pos_idx: int
+    level: int
     speed: int
+    attack_value: int
+    defense_value: int
+    race: int
+    earth: int
+    water: int
+    fire: int
+    wind: int
+    critical: int
     base_damage: int
     base_skill_id: int
     standby_skill_id: int
     profession: int = 1
+    magic_attack: int = 0
+    magic_defense: int = 0
+    spirit: int = BASE_SPIRIT
+    weapon_type: int = 0
     monster: Optional[BattleMonsterState] = None
 
 
@@ -658,7 +746,22 @@ class BattleTarget:
     user_id: int
     pet_id: int
     pos_idx: int
+    level: int
+    defense_value: int
+    race: int
+    earth: int
+    water: int
+    fire: int
+    wind: int
+    magic_defense: int = 0
+    spirit: int = BASE_SPIRIT
     monster: Optional[BattleMonsterState] = None
+
+
+@dataclass(frozen=True)
+class BattleDamageResult:
+    damage: int
+    critical: bool = False
 
 
 @dataclass(frozen=True)
@@ -852,6 +955,7 @@ class PersonStatBonus:
     hp_max: int = 0
     mp_max: int = 0
     attack: int = 0
+    mattact: int = 0
     defense: int = 0
     mdefense: int = 0
     speed: int = 0
@@ -2875,9 +2979,10 @@ class HeroLoginServer:
     def get_player_battle_unit(self, user_id: int, pet_id: int) -> Optional[BattleUnit]:
         if pet_id == 0:
             profile = self.get_role_profile(user_id)
+            equips = self.get_dressed_equips(user_id)
             bonus = collect_person_stat_bonus(
                 profile,
-                self.get_dressed_equips(user_id),
+                equips,
                 include_equips=True,
             )
             return BattleUnit(
@@ -2886,11 +2991,24 @@ class HeroLoginServer:
                 user_id=user_id,
                 pet_id=0,
                 pos_idx=BATTLE_POS_BACK_CENTER,
+                level=profile.level,
                 speed=max(1, profile.speed + bonus.speed),
+                attack_value=max(1, profile.attack + bonus.attack),
+                defense_value=max(1, profile.defense + bonus.defense),
+                race=profile.race,
+                earth=profile.earth + bonus.earth,
+                water=profile.water + bonus.water,
+                fire=profile.fire + bonus.fire,
+                wind=profile.wind + bonus.wind,
+                critical=max(0, profile.critical + bonus.crit),
                 base_damage=40,
                 base_skill_id=BATTLE_ROLE_BASE_SKILL_ID,
                 standby_skill_id=BATTLE_ROLE_STANDBY_SKILL_ID,
                 profession=profile.profession,
+                magic_attack=max(0, bonus.mattact),
+                magic_defense=max(0, profile.magic_defense + bonus.mdefense),
+                spirit=max(1, profile.spirit + bonus.spirit),
+                weapon_type=get_dressed_weapon_type(equips),
             )
         pet = self.get_pets(user_id).get(pet_id)
         if pet is None:
@@ -2901,23 +3019,49 @@ class HeroLoginServer:
             user_id=user_id,
             pet_id=pet.pet_id,
             pos_idx=self.get_player_battle_pet_pos(user_id, pet.pet_id),
+            level=pet.level,
             speed=max(1, pet.speed),
+            attack_value=max(1, pet.attack_value),
+            defense_value=max(1, pet.defense_value),
+            race=pet.race,
+            earth=pet.earth,
+            water=pet.water,
+            fire=pet.fire,
+            wind=pet.wind,
+            critical=max(0, pet.bisha),
             base_damage=32,
             base_skill_id=BATTLE_PET_BASE_SKILL_IDS[0],
             standby_skill_id=BATTLE_PET_STANDBY_SKILL_ID,
+            spirit=max(1, pet.spirit),
         )
 
     def get_monster_battle_unit(self, monster: BattleMonsterState) -> BattleUnit:
+        pet = create_battle_monster_pet_info(
+            monster.type_id,
+            monster.pet_id,
+            monster.level,
+            monster.nick,
+        )
         return BattleUnit(
             side=BATTLE_SIDE_MONSTER,
             unit_type=BATTLE_UNIT_MONSTER,
             user_id=0,
             pet_id=monster.pet_id,
             pos_idx=monster.pos_idx,
+            level=monster.level,
             speed=DEFAULT_BATTLE_MONSTER_SPEED,
+            attack_value=max(1, pet.attack_value),
+            defense_value=max(1, pet.defense_value),
+            race=pet.race,
+            earth=pet.earth,
+            water=pet.water,
+            fire=pet.fire,
+            wind=pet.wind,
+            critical=max(0, pet.bisha),
             base_damage=DEFAULT_BATTLE_MONSTER_ATTACK_DAMAGE + max(0, monster.level - 1) // 3,
             base_skill_id=BATTLE_PET_BASE_SKILL_IDS[0],
             standby_skill_id=BATTLE_PET_STANDBY_SKILL_ID,
+            spirit=max(1, pet.spirit),
             monster=monster,
         )
 
@@ -2943,28 +3087,20 @@ class HeroLoginServer:
         return self.battle_unit_key(target.side, target.pet_id) in battle_state.defending_unit_keys
 
     def get_player_battle_target_states(self, user_id: int) -> Tuple[BattleTarget, ...]:
-        return tuple(
-            BattleTarget(
-                side=BATTLE_SIDE_PLAYER,
-                user_id=user_id,
-                pet_id=pet_id,
-                pos_idx=pos_idx,
-            )
-            for pos_idx, pet_id in self.get_player_battle_targets(user_id)
-        )
+        targets: List[BattleTarget] = []
+        for pos_idx, pet_id in self.get_player_battle_targets(user_id):
+            unit = self.get_player_battle_unit(user_id, pet_id)
+            if unit is None:
+                continue
+            targets.append(self.battle_unit_as_target(unit))
+        return tuple(targets)
 
     def get_monster_battle_target_states(
         self,
         battle_state: BattleState,
     ) -> Tuple[BattleTarget, ...]:
         return tuple(
-            BattleTarget(
-                side=BATTLE_SIDE_MONSTER,
-                user_id=0,
-                pet_id=monster.pet_id,
-                pos_idx=monster.pos_idx,
-                monster=monster,
-            )
+            self.battle_unit_as_target(self.get_monster_battle_unit(monster))
             for monster in sorted(self.get_alive_battle_monsters(battle_state), key=lambda item: item.pos_idx)
         )
 
@@ -2989,6 +3125,15 @@ class HeroLoginServer:
             user_id=unit.user_id,
             pet_id=unit.pet_id,
             pos_idx=unit.pos_idx,
+            level=unit.level,
+            defense_value=unit.defense_value,
+            race=unit.race,
+            earth=unit.earth,
+            water=unit.water,
+            fire=unit.fire,
+            wind=unit.wind,
+            magic_defense=unit.magic_defense,
+            spirit=unit.spirit,
             monster=unit.monster,
         )
 
@@ -3201,16 +3346,102 @@ class HeroLoginServer:
     def calculate_battle_unit_damage(self, actor: BattleUnit, action_level: int) -> int:
         return actor.base_damage + max(0, action_level - 1) * 8
 
+    def is_battle_action_critical(self, actor: BattleUnit) -> bool:
+        chance = max(0, min(BATTLE_CRITICAL_RATE_MAX, int(actor.critical)))
+        if chance <= 0:
+            return False
+        if chance >= BATTLE_CRITICAL_RATE_MAX:
+            return True
+        return secrets.randbelow(BATTLE_CRITICAL_RATE_MAX) < chance
+
+    def calculate_battle_normal_attack_damage(
+        self,
+        actor: BattleUnit,
+        target: BattleTarget,
+    ) -> float:
+        real_attack = real_battle_stat(actor.attack_value)
+        real_defense = real_battle_stat(target.defense_value)
+        denominator = real_attack + BATTLE_DEFENSE_FACTOR * real_defense
+        if denominator <= 0:
+            return 1.0
+        return (
+            BATTLE_NORMAL_ATTACK_FACTOR
+            * real_attack
+            * real_attack
+            / denominator
+            * battle_crystal_multiplier(actor, target)
+            * battle_race_multiplier(actor.race, target.race)
+        )
+
+    def calculate_battle_critical_bonus(
+        self,
+        actor: BattleUnit,
+        target: BattleTarget,
+        skill_multiplier: float,
+    ) -> float:
+        return (
+            0.5
+            * real_battle_stat(target.defense_value)
+            * BATTLE_CRITICAL_CRYSTAL_MULTIPLIER
+            * battle_race_multiplier(actor.race, target.race)
+            * max(0.0, skill_multiplier)
+            * battle_critical_level_multiplier(actor.level, target.level)
+        )
+
+    def calculate_battle_magic_damage(
+        self,
+        actor: BattleUnit,
+        target: BattleTarget,
+        action_type: int,
+        action_level: int,
+    ) -> float:
+        shape = battle_magic_skill_shape(action_type)
+        caster_category = battle_magic_caster_category(actor, shape)
+        base_damage = battle_magic_base_damage(shape, caster_category, action_level)
+        element_multiplier = battle_magic_element_multiplier(action_type, target)
+        return (
+            float(base_damage)
+            * battle_magic_spirit_correction(actor.spirit, target.spirit)
+            * battle_magic_resist_multiplier(actor.magic_attack, target.magic_defense)
+            * battle_magic_crystal_multiplier(actor, target)
+            * element_multiplier
+            * battle_magic_attack_boost(caster_category, actor.magic_attack, action_level)
+            * battle_magic_spirit_boost(actor.spirit, action_level)
+            * battle_magic_race_multiplier(actor.race, target.race, element_multiplier)
+            * battle_holy_undead_multiplier(actor, target, action_level)
+            * battle_magic_level_multiplier(actor.level, target.level)
+        )
+
     def calculate_battle_unit_skill_damage(
         self,
         actor: BattleUnit,
+        target: BattleTarget,
         action_type: int,
         action_level: int,
-    ) -> int:
-        fixed_damage = magic_skill_fixed_damage(action_type, action_level)
-        if fixed_damage is not None:
-            return fixed_damage
-        return self.calculate_battle_unit_damage(actor, action_level)
+        skill_multiplier: Optional[float] = None,
+        allow_critical: bool = True,
+    ) -> BattleDamageResult:
+        if is_battle_magic_skill(action_type):
+            damage = self.calculate_battle_magic_damage(
+                actor,
+                target,
+                action_type,
+                action_level,
+            )
+            return BattleDamageResult(max(1, int(damage)))
+
+        if skill_multiplier is None:
+            skill_multiplier = battle_skill_damage_ratio(action_type, action_level)
+
+        damage = self.calculate_battle_normal_attack_damage(actor, target) * skill_multiplier
+        critical = allow_critical and self.is_battle_action_critical(actor)
+        if critical:
+            damage += self.calculate_battle_critical_bonus(
+                actor,
+                target,
+                skill_multiplier,
+            )
+        return BattleDamageResult(max(1, int(damage)), critical)
 
     def make_battle_action_loop(
         self,
@@ -3224,6 +3455,7 @@ class HeroLoginServer:
         change_mp: int = 0,
         increase_hp: int = 0,
         display_action_type: int = 0,
+        critical: bool = False,
     ) -> BattleActionLoopResult:
         if state2 is None:
             state2 = (
@@ -3231,6 +3463,8 @@ class HeroLoginServer:
                 if self.is_battle_target_defending(battle_state, target)
                 else BATTLE_STATE2_INJURED
             )
+        if critical:
+            state2 |= BATTLE_STATE2_CRITICAL
         return BattleActionLoopResult(
             attacker_user_id=actor.user_id,
             attacker_pet_id=actor.pet_id,
@@ -3403,7 +3637,6 @@ class HeroLoginServer:
                 actor_mp_change,
             )
 
-        damage = self.calculate_battle_unit_skill_damage(actor, action_type, action_level)
         if action_type in BATTLE_ALL_MAGIC_SKILL_IDS:
             return self.resolve_multi_battle_unit_action(
                 battle_state,
@@ -3411,7 +3644,6 @@ class HeroLoginServer:
                 action_type,
                 action_level,
                 self.select_all_battle_targets(user_id, battle_state, actor, target_enemy),
-                damage,
                 actor_mp_change,
             )
         if action_type in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
@@ -3435,7 +3667,6 @@ class HeroLoginServer:
                     target_enemy,
                     center_pos,
                 ),
-                damage,
                 actor_mp_change,
             )
 
@@ -3456,6 +3687,25 @@ class HeroLoginServer:
             ),), actor_mp_change=actor_mp_change)
 
         increase_hp = 0
+        if action_type == BATTLE_PET_BENGYA_SKILL_ID:
+            if self.is_battle_target_defending(battle_state, target):
+                damage_result = self.calculate_battle_unit_skill_damage(
+                    actor,
+                    target,
+                    action_type,
+                    action_level,
+                    skill_multiplier=bengya_damage_ratio(action_level),
+                )
+            else:
+                damage_result = BattleDamageResult(1)
+        else:
+            damage_result = self.calculate_battle_unit_skill_damage(
+                actor,
+                target,
+                action_type,
+                action_level,
+            )
+        damage = damage_result.damage
         if action_kind in (
             BATTLE_ACTION_TYPE_HP_SUCK_MAGIC,
             BATTLE_ACTION_TYPE_HP_SUCK_ATTACK,
@@ -3464,10 +3714,6 @@ class HeroLoginServer:
             if actor.monster is not None:
                 actor.monster.hp = min(actor.monster.hp_max, actor.monster.hp + increase_hp)
                 battle_state.monster_hp = sum(item.hp for item in battle_state.monsters)
-        if action_type == BATTLE_PET_BENGYA_SKILL_ID and self.is_battle_target_defending(battle_state, target):
-            damage = max(1, int(damage * bengya_damage_ratio(action_level)))
-        elif action_type == BATTLE_PET_BENGYA_SKILL_ID:
-            damage = 1
         self.apply_battle_target_hp_change(battle_state, target, -damage)
         return BattleActionResult((self.make_battle_action_loop(
             battle_state,
@@ -3477,6 +3723,7 @@ class HeroLoginServer:
             action_level,
             change_hp=-damage,
             increase_hp=increase_hp,
+            critical=damage_result.critical,
         ),), actor_mp_change=actor_mp_change)
 
     def should_downgrade_extra_role_action(self, action_type: int) -> bool:
@@ -3629,7 +3876,6 @@ class HeroLoginServer:
         action_level: int,
         actor_mp_change: int = 0,
     ) -> BattleActionResult:
-        damage = self.calculate_battle_unit_damage(actor, action_level)
         target_count = douqi_target_count(action_level)
         loops: List[BattleActionLoopResult] = []
         targets = self.select_limited_battle_targets(
@@ -3641,6 +3887,13 @@ class HeroLoginServer:
             target_count,
         )
         for target in targets:
+            damage_result = self.calculate_battle_unit_skill_damage(
+                actor,
+                target,
+                BATTLE_ROLE_DOUQI_SKILL_ID,
+                action_level,
+            )
+            damage = damage_result.damage
             self.apply_battle_target_hp_change(battle_state, target, -damage)
             loops.append(self.make_battle_action_loop(
                 battle_state,
@@ -3649,6 +3902,7 @@ class HeroLoginServer:
                 BATTLE_ROLE_DOUQI_SKILL_ID,
                 action_level=action_level,
                 change_hp=-damage,
+                critical=damage_result.critical,
             ))
         return BattleActionResult(
             tuple(loops),
@@ -3663,11 +3917,17 @@ class HeroLoginServer:
         action_type: int,
         action_level: int,
         targets: Tuple[BattleTarget, ...],
-        damage: int,
         actor_mp_change: int = 0,
     ) -> BattleActionResult:
         loops: List[BattleActionLoopResult] = []
         for target in targets:
+            damage_result = self.calculate_battle_unit_skill_damage(
+                actor,
+                target,
+                action_type,
+                action_level,
+            )
+            damage = damage_result.damage
             self.apply_battle_target_hp_change(battle_state, target, -damage)
             loops.append(self.make_battle_action_loop(
                 battle_state,
@@ -3676,6 +3936,7 @@ class HeroLoginServer:
                 action_type,
                 action_level,
                 change_hp=-damage,
+                critical=damage_result.critical,
             ))
         return BattleActionResult(
             tuple(loops),
@@ -3694,10 +3955,6 @@ class HeroLoginServer:
         actor_mp_change: int = 0,
     ) -> BattleActionResult:
         hit_count = chase_hit_count(action_level)
-        damage = max(
-            1,
-            int(self.calculate_battle_unit_damage(actor, action_level) * chase_damage_ratio(action_level)),
-        )
         loops: List[BattleActionLoopResult] = []
         target_enemy = True
         for hit_idx in range(hit_count):
@@ -3708,6 +3965,14 @@ class HeroLoginServer:
                 if hit_idx == 0 and action.apt_pos != -1
                 else self.select_random_battle_target(user_id, battle_state, actor, target_enemy)
             )
+            damage_result = self.calculate_battle_unit_skill_damage(
+                actor,
+                target,
+                action_type,
+                action_level,
+                skill_multiplier=chase_damage_ratio(action_level),
+            )
+            damage = damage_result.damage
             self.apply_battle_target_hp_change(battle_state, target, -damage)
             loops.append(self.make_battle_action_loop(
                 battle_state,
@@ -3717,6 +3982,7 @@ class HeroLoginServer:
                 action_level=action_level,
                 change_hp=-damage,
                 display_action_type=0 if hit_idx == 0 else actor.base_skill_id,
+                critical=damage_result.critical,
             ))
         return BattleActionResult(
             tuple(loops),
@@ -6472,6 +6738,7 @@ def get_skill_metadata_map() -> Dict[int, SkillMetadata]:
                     ),
                     phase_levels_by_job=phase_levels_by_job,
                     mp_cost_by_job=mp_cost_by_job,
+                    damage_ratios=parse_skill_damage_ratios(skill_node),
                 )
         except (ET.ParseError, OSError, ValueError) as exc:
             logging.warning("failed to load skill xml %s: %s", SKILL_XML_PATH, exc)
@@ -8341,6 +8608,7 @@ _PET_TALENT_SKILL_IDS: Optional[Dict[int, Tuple[int, ...]]] = None
 _ROLE_STUDY_SKILLS: Optional[Dict[int, RoleSkill]] = None
 _SKILL_METADATA: Optional[Dict[int, SkillMetadata]] = None
 _BATTLE_ACTION_METADATA: Optional[Dict[int, BattleActionMetadata]] = None
+_EQUIP_WEAPONS: Optional[Dict[int, int]] = None
 _MAP_MONSTER_SPAWNS: Optional[Dict[int, Tuple[MapMonsterSpawn, ...]]] = None
 _MONSTER_TYPE_BY_GROUP: Optional[Dict[int, int]] = None
 _MONSTER_COUNT_BY_GROUP: Optional[Dict[int, int]] = None
@@ -8417,6 +8685,40 @@ def choose_level_from_range(values: Tuple[int, ...], default: int = 1) -> int:
     return candidates[0]
 
 
+_SKILL_DAMAGE_RATIO_PATTERN = re.compile(r"\u9020\u6210\s*([0-9]+(?:\.[0-9]+)?)\s*\u500d")
+_SKILL_ATTACK_BOOST_PATTERN = re.compile(
+    r"(?:\u63d0\u5347|\u63d0\u9ad8)\s*([0-9]+)%\s*\u7269\u7406\u653b\u51fb\u529b"
+)
+
+
+def parse_skill_damage_ratio(desc: Optional[str]) -> float:
+    text = desc or ""
+    damage_match = _SKILL_DAMAGE_RATIO_PATTERN.search(text)
+    if damage_match is not None:
+        return max(0.0, float(damage_match.group(1)))
+
+    boost_match = _SKILL_ATTACK_BOOST_PATTERN.search(text)
+    if boost_match is not None:
+        return max(0.0, 1.0 + float(boost_match.group(1)) / 100.0)
+
+    return 1.0
+
+
+def parse_skill_damage_ratios(skill_node: ET.Element) -> Tuple[float, ...]:
+    ratios = [1.0] * 10
+    has_level = False
+    for level_node in skill_node.findall("Lv"):
+        level = parse_int_attr(level_node, ("SkillLevel",), 0)
+        if level <= 0:
+            continue
+        has_level = True
+        index = min(level, len(ratios)) - 1
+        ratios[index] = parse_skill_damage_ratio(level_node.get("Desc"))
+    if not has_level:
+        return ()
+    return tuple(ratios)
+
+
 def get_battle_action_metadata_map() -> Dict[int, BattleActionMetadata]:
     global _BATTLE_ACTION_METADATA
     if _BATTLE_ACTION_METADATA is not None:
@@ -8434,6 +8736,10 @@ def get_battle_action_metadata_map() -> Dict[int, BattleActionMetadata]:
                     action_type=parse_int_attr(action_node, ("Type",), 0),
                     apply_target=parse_int_attr(action_node, ("ApplyTarget",), 0),
                     apply_avatar=parse_int_attr(action_node, ("ApplyAvatar",), 0),
+                    earth=parse_int_attr(action_node, ("Earth",), 0),
+                    water=parse_int_attr(action_node, ("Water",), 0),
+                    fire=parse_int_attr(action_node, ("Fire",), 0),
+                    wind=parse_int_attr(action_node, ("Wind",), 0),
                 )
         except (ET.ParseError, OSError, ValueError) as exc:
             logging.warning(
@@ -8874,14 +9180,12 @@ def should_skip_random_map_battle(map_id: int) -> bool:
     return not should_start_random_map_battle()
 
 
-def create_battle_monster_state(
+def create_battle_monster_pet_info(
     type_id: int,
     pet_id: int,
-    pos_idx: int,
-    level: int = 1,
+    level: int,
     nick: str = "",
-    hp_coefficient: int = 1000,
-) -> BattleMonsterState:
+) -> PetInfo:
     metadata = get_pet_metadata(type_id)
     monster_level = max(1, min(PET_MAX_LEVEL, int(level)))
     pet = PetInfo(
@@ -8903,6 +9207,20 @@ def create_battle_monster_state(
         grow_value=metadata.grow_value,
     )
     refresh_pet_runtime_stats(pet)
+    return pet
+
+
+def create_battle_monster_state(
+    type_id: int,
+    pet_id: int,
+    pos_idx: int,
+    level: int = 1,
+    nick: str = "",
+    hp_coefficient: int = 1000,
+) -> BattleMonsterState:
+    metadata = get_pet_metadata(type_id)
+    monster_level = max(1, min(PET_MAX_LEVEL, int(level)))
+    pet = create_battle_monster_pet_info(type_id, pet_id, monster_level, nick)
     hp_max = max(1, pet.hp_max * max(1, int(hp_coefficient)) // 1000)
     return BattleMonsterState(
         pet_id=pet_id,
@@ -9097,6 +9415,35 @@ def get_equip_part_map() -> Dict[int, int]:
 
     _EQUIP_PARTS = equip_parts
     return _EQUIP_PARTS
+
+
+def get_equip_weapon_map() -> Dict[int, int]:
+    global _EQUIP_WEAPONS
+    if _EQUIP_WEAPONS is not None:
+        return _EQUIP_WEAPONS
+
+    equip_weapons: Dict[int, int] = {}
+    if os.path.exists(EQUIP_XML_PATH):
+        try:
+            root = ET.parse(EQUIP_XML_PATH).getroot()
+            for item in root.findall(".//Item"):
+                good_id = parse_int_attr(item, ("ID", "ItemID"), 0)
+                if good_id:
+                    equip_weapons[good_id] = parse_int_attr(item, ("Weapon",), 0)
+        except (ET.ParseError, OSError, ValueError) as exc:
+            logging.warning("failed to load equip weapons %s: %s", EQUIP_XML_PATH, exc)
+
+    _EQUIP_WEAPONS = equip_weapons
+    return _EQUIP_WEAPONS
+
+
+def get_dressed_weapon_type(equips: Tuple[EquipItem, ...]) -> int:
+    equip_weapons = get_equip_weapon_map()
+    for equip in equips:
+        weapon_type = equip_weapons.get(equip.good_id, 0)
+        if weapon_type > 0:
+            return weapon_type
+    return 0
 
 
 def get_profession_initial_clothes(profession: int) -> Tuple[int, ...]:
@@ -9900,6 +10247,263 @@ def battle_skill_mp_cost(skill_id: int, level: int, job_id: int = 1) -> int:
     return max(0, mp_a + max(0, level - 1) * mp_b)
 
 
+def battle_skill_damage_ratio(skill_id: int, level: int) -> float:
+    metadata = get_skill_metadata_map().get(skill_id)
+    if metadata is None or not metadata.damage_ratios:
+        return 1.0
+    index = max(1, min(len(metadata.damage_ratios), int(level))) - 1
+    return max(0.0, metadata.damage_ratios[index])
+
+
+def safe_battle_magic_level(level: int) -> int:
+    return max(1, min(10, int(level)))
+
+
+def is_battle_magic_skill(skill_id: int) -> bool:
+    return int(skill_id) in BATTLE_MAGIC_SKILL_IDS
+
+
+def battle_magic_skill_shape(skill_id: int) -> int:
+    skill_id = int(skill_id)
+    if skill_id in BATTLE_SINGLE_MAGIC_SKILL_IDS:
+        return BATTLE_MAGIC_SHAPE_SINGLE
+    if skill_id in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
+        return BATTLE_MAGIC_SHAPE_T_SHAPE
+    if skill_id in BATTLE_ALL_MAGIC_SKILL_IDS:
+        return BATTLE_MAGIC_SHAPE_ALL
+    return BATTLE_MAGIC_SHAPE_NONE
+
+
+def battle_magic_caster_category(actor: BattleUnit, shape: int) -> int:
+    if actor.unit_type != BATTLE_UNIT_ROLE or actor.weapon_type != BATTLE_WEAPON_STAFF:
+        return BATTLE_MAGIC_CASTER_NORMAL
+
+    profession = int(actor.profession)
+    if profession in BATTLE_PROFESSION_BLACK_MAGE_VALUES:
+        return BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY
+    if shape != BATTLE_MAGIC_SHAPE_ALL and profession in BATTLE_PROFESSION_HOLY_WORD_VALUES:
+        return BATTLE_MAGIC_CASTER_STAFF_BLACK_HOLY
+    if shape != BATTLE_MAGIC_SHAPE_ALL and profession in (
+        BATTLE_PROFESSION_MAGE,
+        BATTLE_PROFESSION_PRIEST,
+    ):
+        return BATTLE_MAGIC_CASTER_STAFF_MAGE_PRIEST
+    return BATTLE_MAGIC_CASTER_NORMAL
+
+
+def battle_magic_base_damage(shape: int, caster_category: int, level: int) -> int:
+    table = BATTLE_MAGIC_BASE_DAMAGE_TABLES.get((shape, caster_category))
+    if table is None:
+        table = BATTLE_MAGIC_BASE_DAMAGE_TABLES.get((shape, BATTLE_MAGIC_CASTER_NORMAL), ())
+    if not table:
+        return 0
+    return table[safe_battle_magic_level(level) - 1]
+
+
+def battle_element_values(
+    earth: int,
+    water: int,
+    fire: int,
+    wind: int,
+) -> Tuple[int, int, int, int]:
+    return (
+        max(0, int(earth)),
+        max(0, int(water)),
+        max(0, int(fire)),
+        max(0, int(wind)),
+    )
+
+
+def battle_unit_element_values(unit: BattleUnit) -> Tuple[int, int, int, int]:
+    return battle_element_values(unit.earth, unit.water, unit.fire, unit.wind)
+
+
+def battle_target_element_values(target: BattleTarget) -> Tuple[int, int, int, int]:
+    return battle_element_values(target.earth, target.water, target.fire, target.wind)
+
+
+def battle_action_element_values(action_type: int) -> Tuple[int, int, int, int]:
+    metadata = get_battle_action_metadata(action_type)
+    if metadata is None:
+        return (0, 0, 0, 0)
+    return battle_element_values(metadata.earth, metadata.water, metadata.fire, metadata.wind)
+
+
+def battle_element_cross(
+    attacker_values: Tuple[int, int, int, int],
+    target_values: Tuple[int, int, int, int],
+) -> float:
+    earth, water, fire, wind = attacker_values
+    target_earth, target_water, target_fire, target_wind = target_values
+    return float(
+        (earth - fire) * (target_water - target_wind)
+        - (target_earth - target_fire) * (water - wind)
+    )
+
+
+def battle_magic_cross_multiplier(
+    attacker_values: Tuple[int, int, int, int],
+    target_values: Tuple[int, int, int, int],
+    factor: float,
+) -> float:
+    return 1.0 + factor * battle_element_cross(attacker_values, target_values) / 100.0
+
+
+def battle_magic_crystal_multiplier(actor: BattleUnit, target: BattleTarget) -> float:
+    return battle_magic_cross_multiplier(
+        battle_unit_element_values(actor),
+        battle_target_element_values(target),
+        0.3,
+    )
+
+
+def battle_magic_element_multiplier(action_type: int, target: BattleTarget) -> float:
+    return battle_magic_cross_multiplier(
+        battle_action_element_values(action_type),
+        battle_target_element_values(target),
+        0.35,
+    )
+
+
+def battle_magic_spirit_correction(caster_spirit: int, target_spirit: int) -> float:
+    target_spirit = int(target_spirit)
+    if target_spirit <= 0:
+        return 1.0
+    ratio = float(max(0, int(caster_spirit))) / float(target_spirit)
+    if ratio >= 1.2:
+        return 1.0
+    if ratio > 1.14:
+        return 0.9
+    if ratio > 1.05:
+        return 0.82
+    if ratio >= 0.98:
+        return 0.63
+    if ratio > 0.90:
+        return 0.55
+    if ratio >= 0.80:
+        return 0.36
+    if ratio > 0.70:
+        return 0.27
+    return 0.09
+
+
+def battle_magic_resist_multiplier(caster_magic_attack: int, target_magic_defense: int) -> float:
+    net_magic_defense = max(
+        0.0,
+        float(max(0, int(target_magic_defense))) - 0.3 * float(max(0, int(caster_magic_attack))),
+    )
+    if net_magic_defense > 1200.0:
+        return 0.2
+    return 1.0 - net_magic_defense / 1500.0
+
+
+def battle_magic_attack_boost(caster_category: int, caster_magic_attack: int, level: int) -> float:
+    denominators = BATTLE_MAGIC_ATTACK_BOOST_DENOMINATORS.get(caster_category)
+    if not denominators:
+        return 1.0
+    denominator = denominators[safe_battle_magic_level(level) - 1]
+    if denominator <= 0:
+        return 1.0
+    return min(1.0, float(max(0, int(caster_magic_attack))) / float(denominator))
+
+
+def battle_magic_spirit_boost(caster_spirit: int, level: int) -> float:
+    denominator = BATTLE_MAGIC_SPIRIT_BOOST_DENOMINATORS[safe_battle_magic_level(level) - 1]
+    if denominator <= 0:
+        return 1.0
+    return min(1.0, float(max(0, int(caster_spirit))) / float(denominator))
+
+
+def battle_magic_race_multiplier(
+    attacker_race: int,
+    target_race: int,
+    element_multiplier: float,
+) -> float:
+    race_multiplier = battle_race_multiplier(attacker_race, target_race)
+    if race_multiplier >= 1.2:
+        relation_level = 2
+    elif race_multiplier > 1.0:
+        relation_level = 1
+    elif race_multiplier <= 0.8:
+        relation_level = -2
+    elif race_multiplier < 1.0:
+        relation_level = -1
+    else:
+        return 1.0
+    divisor = max(0.01, float(element_multiplier))
+    return max(0.0, 1.0 + 0.1 * relation_level / divisor)
+
+
+def battle_holy_undead_multiplier(actor: BattleUnit, target: BattleTarget, level: int) -> float:
+    if (
+        actor.unit_type == BATTLE_UNIT_ROLE
+        and int(actor.profession) in BATTLE_PROFESSION_HOLY_WORD_VALUES
+        and int(target.race) == BATTLE_RACE_UNDEAD
+    ):
+        return BATTLE_HOLY_UNDEAD_MULTIPLIERS[safe_battle_magic_level(level) - 1]
+    return 1.0
+
+
+def battle_magic_level_multiplier(attacker_level: int, target_level: int) -> float:
+    attacker_level = max(1, int(attacker_level))
+    target_level = max(1, int(target_level))
+    if attacker_level >= target_level:
+        return (float(attacker_level) / float(target_level)) ** 0.5
+    return 1.0
+
+
+def real_battle_stat(panel_value: int) -> float:
+    return BATTLE_REAL_STAT_BASE + BATTLE_REAL_STAT_SCALE * (
+        float(panel_value) - BATTLE_REAL_STAT_BASE
+    )
+
+
+def battle_crystal_multiplier(
+    attacker: BattleUnit,
+    target: BattleTarget,
+) -> float:
+    attack_values = (attacker.earth, attacker.water, attacker.fire, attacker.wind)
+    target_values = (target.earth, target.water, target.fire, target.wind)
+    attacker_total = sum(max(0, int(value)) for value in attack_values)
+    target_total = sum(max(0, int(value)) for value in target_values)
+    if attacker_total <= 0 or target_total <= 0:
+        return 1.0
+
+    earth, water, fire, wind = [max(0, int(value)) for value in attack_values]
+    target_earth, target_water, target_fire, target_wind = [
+        max(0, int(value)) for value in target_values
+    ]
+    advantage = (
+        earth * target_water
+        + water * target_fire
+        + fire * target_wind
+        + wind * target_earth
+        - earth * target_wind
+        - water * target_earth
+        - fire * target_water
+        - wind * target_fire
+    )
+    normalized_advantage = advantage / float(max(1, attacker_total, target_total))
+    return max(0.7, min(1.3, 1.0 + normalized_advantage * 0.03))
+
+
+def battle_race_multiplier(attacker_race: int, target_race: int) -> float:
+    return BATTLE_RACE_MULTIPLIERS.get(
+        (int(attacker_race), int(target_race)),
+        1.0,
+    )
+
+
+def battle_critical_level_multiplier(attacker_level: int, target_level: int) -> float:
+    attacker_level = max(1, int(attacker_level))
+    target_level = max(1, int(target_level))
+    if attacker_level == target_level:
+        return 1.0
+    if attacker_level > target_level:
+        return (float(attacker_level) / float(target_level)) ** 0.5
+    return float(attacker_level) / float(target_level)
+
+
 def pohun_mp_reduce_ratio(level: int) -> float:
     return min(0.5, max(1, level) * 0.05)
 
@@ -9915,17 +10519,6 @@ def bengya_damage_ratio(level: int) -> float:
     ratios = (1.2, 1.43, 1.68, 1.95, 2.24, 2.55, 2.88, 3.23, 3.6, 4.0)
     safe_level = max(1, min(10, level))
     return ratios[safe_level - 1]
-
-
-def magic_skill_fixed_damage(skill_id: int, level: int) -> Optional[int]:
-    safe_level = max(1, min(10, level))
-    if skill_id in BATTLE_T_SHAPE_MAGIC_SKILL_IDS:
-        damages = (50, 62, 74, 86, 98, 110, 122, 134, 146, 158)
-    elif skill_id in BATTLE_ALL_MAGIC_SKILL_IDS:
-        damages = (25, 33, 41, 49, 57, 65, 73, 81, 89, 97)
-    else:
-        return None
-    return damages[safe_level - 1]
 
 
 def pack_battle_action_loop(result: BattleActionLoopResult) -> bytes:
@@ -10085,6 +10678,7 @@ def collect_person_stat_bonus(
         hp_max=title_stats.hp_max,
         mp_max=title_stats.mp_max,
         attack=title_stats.attack,
+        mattact=title_stats.mattact,
         defense=title_stats.defense,
         mdefense=title_stats.mdefense,
         speed=title_stats.speed,
@@ -10102,6 +10696,7 @@ def collect_person_stat_bonus(
             bonus.hp_max += stats.hp_max
             bonus.mp_max += stats.mp_max
             bonus.attack += stats.attack
+            bonus.mattact += stats.mattact
             bonus.defense += stats.defense
             bonus.mdefense += stats.mdefense
             bonus.speed += stats.speed
