@@ -41,35 +41,101 @@ jobs:
           --add-data "server/res;res"
           server/server.py
 
-      - name: Build incremental update package
+      - name: Resolve package metadata
+        id: package_metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $refName = "${{ github.ref_name }}"
+          $safeRefName = $refName -replace '[\\/:*?"<>|]', '-'
+          $isTagBuild = "${{ startsWith(github.ref, 'refs/tags/') }}" -eq "true"
+          $previousTag = ""
+          $range = "workflow_dispatch:${{ github.sha }}"
+
+          if ($isTagBuild) {
+            $previousTag = git describe --tags --abbrev=0 "$refName^" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $previousTag) {
+              $range = "$previousTag..$refName"
+            } else {
+              $previousTag = ""
+              $range = $refName
+            }
+          }
+
+          @(
+            "safe_ref_name=$safeRefName"
+            "is_tag_build=$($isTagBuild.ToString().ToLowerInvariant())"
+            "previous_tag=$previousTag"
+            "range=$range"
+          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Build full package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $safeRefName = "${{ steps.package_metadata.outputs.safe_ref_name }}"
+          $packageRoot = "dist/full-package"
+          $packagePath = "dist/moer-full-$safeRefName-windows-x64.zip"
+          $manifestPath = Join-Path $packageRoot "FULL_MANIFEST.txt"
+
+          if (Test-Path -LiteralPath $packageRoot) {
+            Remove-Item -LiteralPath $packageRoot -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
+          Copy-Item -Path "dist/moer-server.exe" -Destination (Join-Path $packageRoot "moer-server.exe") -Force
+
+          @(
+            "ref=${{ github.ref_name }}"
+            "commit=${{ github.sha }}"
+            ""
+            "[files]"
+            "moer-server.exe"
+          ) | Set-Content -Path $manifestPath -Encoding UTF8
+
+          foreach ($path in git ls-files) {
+            if ([string]::IsNullOrWhiteSpace($path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              continue
+            }
+
+            $destination = Join-Path $packageRoot $path
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $path -Destination $destination -Force
+            Add-Content -Path $manifestPath -Value $path -Encoding UTF8
+          }
+
+          if (Test-Path -LiteralPath $packagePath) {
+            Remove-Item -LiteralPath $packagePath -Force
+          }
+          Compress-Archive -Path "$packageRoot/*" -DestinationPath $packagePath -CompressionLevel Optimal
+
+      - name: Build incremental package
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $tag = "${{ github.ref_name }}"
-          $safeRefName = $tag -replace '[\\/:*?"<>|]', '-'
-          $isTagBuild = "${{ startsWith(github.ref, 'refs/tags/') }}" -eq "true"
+          $safeRefName = "${{ steps.package_metadata.outputs.safe_ref_name }}"
+          $isTagBuild = "${{ steps.package_metadata.outputs.is_tag_build }}" -eq "true"
+          $previousTag = "${{ steps.package_metadata.outputs.previous_tag }}"
+          $range = "${{ steps.package_metadata.outputs.range }}"
           $packageRoot = "dist/update-package"
           $packagePath = "dist/moer-update-$safeRefName-windows-x64.zip"
           $manifestPath = Join-Path $packageRoot "UPDATE_MANIFEST.txt"
 
+          if (Test-Path -LiteralPath $packageRoot) {
+            Remove-Item -LiteralPath $packageRoot -Recurse -Force
+          }
           New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
           Copy-Item -Path "dist/moer-server.exe" -Destination (Join-Path $packageRoot "moer-server.exe") -Force
 
           if ($isTagBuild) {
-            $previousTag = git describe --tags --abbrev=0 "$tag^" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $previousTag) {
-              $range = "$previousTag..$tag"
+            if ($previousTag) {
               $changedLines = git diff --name-status --diff-filter=ACMRT $range
               $deletedLines = git diff --name-status --diff-filter=D $range
             } else {
-              $previousTag = ""
-              $range = $tag
               $changedLines = git ls-tree -r --name-only $tag | ForEach-Object { "A`t$_" }
               $deletedLines = @()
             }
           } else {
-            $previousTag = ""
-            $range = "workflow_dispatch:${{ github.sha }}"
             $changedLines = @()
             $deletedLines = @()
           }
@@ -114,29 +180,56 @@ jobs:
           }
           Compress-Archive -Path "$packageRoot/*" -DestinationPath $packagePath -CompressionLevel Optimal
 
-      - name: Upload executable artifact
+      - name: Build release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $notesPath = "dist/release-notes.md"
+          $tag = "${{ github.ref_name }}"
+          $previousTag = "${{ steps.package_metadata.outputs.previous_tag }}"
+          $range = "${{ steps.package_metadata.outputs.range }}"
+          $summary = if ($previousTag) { "Git log since $previousTag" } else { "Git log for initial tag" }
+
+          @(
+            "## $summary"
+            ""
+          ) | Set-Content -Path $notesPath -Encoding UTF8
+
+          $logLines = git log --date=short --pretty=format:"- %h %ad %an %s" $range
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to collect git log for range: $range"
+          }
+
+          if ($logLines) {
+            $logLines | Add-Content -Path $notesPath -Encoding UTF8
+          } else {
+            Add-Content -Path $notesPath -Value "No commits found." -Encoding UTF8
+          }
+
+      - name: Upload full package artifact
         uses: actions/upload-artifact@v6
         with:
-          name: moer-server-${{ github.ref_name }}-windows-x64
-          path: dist/moer-server.exe
+          name: moer-full-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64
+          path: dist/moer-full-*-windows-x64.zip
           if-no-files-found: error
 
-      - name: Upload incremental update artifact
+      - name: Upload incremental package artifact
         uses: actions/upload-artifact@v6
         with:
-          name: moer-update-${{ github.ref_name }}-windows-x64
+          name: moer-update-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64
           path: dist/moer-update-*-windows-x64.zip
           if-no-files-found: error
 
-      - name: Create release and upload executable
+      - name: Create release and upload packages
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "${{ github.ref_name }}"
-          "dist/moer-server.exe#moer-server-${{ github.ref_name }}-windows-x64.exe"
-          "dist/moer-update-${{ github.ref_name }}-windows-x64.zip#moer-update-${{ github.ref_name }}-windows-x64.zip"
+          "dist/moer-full-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64.zip#moer-full-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64.zip"
+          "dist/moer-update-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64.zip#moer-update-${{ steps.package_metadata.outputs.safe_ref_name }}-windows-x64.zip"
           --repo "${{ github.repository }}"
           --title "${{ github.ref_name }}"
-          --notes "Windows executable build for ${{ github.ref_name }}."
+          --notes-file "dist/release-notes.md"
