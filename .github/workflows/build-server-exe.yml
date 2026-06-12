@@ -53,8 +53,22 @@ jobs:
           $range = "workflow_dispatch:${{ github.sha }}"
 
           if ($isTagBuild) {
-            $previousTag = git describe --tags --abbrev=0 "$refName^" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $previousTag) {
+            $nativeErrorPreference = $PSNativeCommandUseErrorActionPreference
+            $commandErrorPreference = $ErrorActionPreference
+
+            try {
+              $ErrorActionPreference = "Continue"
+              $PSNativeCommandUseErrorActionPreference = $false
+              $previousTagOutput = git describe --tags --abbrev=0 "$refName^" 2>$null
+              $describeExitCode = $LASTEXITCODE
+            } finally {
+              $ErrorActionPreference = $commandErrorPreference
+              $PSNativeCommandUseErrorActionPreference = $nativeErrorPreference
+              $global:LASTEXITCODE = 0
+            }
+
+            if ($describeExitCode -eq 0 -and $previousTagOutput) {
+              $previousTag = $previousTagOutput | Select-Object -First 1
               $range = "$previousTag..$refName"
             } else {
               $previousTag = ""
