@@ -8861,6 +8861,49 @@ def choose_map_random_walk_step(map_id: int) -> int:
     return max(1, base_step + secrets.randbelow(max(0, random_step) + 1))
 
 
+def load_map_monster_level_config(
+    xml_path: str,
+    levels_by_map_type: Dict[Tuple[int, int], Tuple[int, ...]],
+    levels_by_type: Dict[int, Set[int]],
+    types_by_map: Dict[int, List[int]],
+    count_ranges_by_map: Dict[int, Tuple[int, int]],
+    walk_steps_by_map: Dict[int, Tuple[int, int]],
+) -> None:
+    if not os.path.exists(xml_path):
+        return
+    try:
+        root = ET.parse(xml_path).getroot()
+        for map_node in root.findall("Map"):
+            map_id = parse_int_attr(map_node, ("ID", "MapID"), 0)
+            if map_id <= 0:
+                continue
+            base_step = max(0, parse_int_attr(map_node, ("BasicValue",), 0))
+            random_step = max(0, parse_int_attr(map_node, ("RandomValue",), 0))
+            if base_step > 0 or random_step > 0:
+                walk_steps_by_map[map_id] = (base_step, random_step)
+            min_count = max(1, parse_int_attr(map_node, ("MinBeastCnt",), DEFAULT_BATTLE_MONSTER_COUNT))
+            max_count = max(min_count, parse_int_attr(map_node, ("MaxBeastCnt",), min_count))
+            count_ranges_by_map[map_id] = (
+                min(len(BATTLE_OPPONENT_POSITIONS), min_count),
+                min(len(BATTLE_OPPONENT_POSITIONS), max_count),
+            )
+            for type_node in map_node.findall("Type"):
+                type_id = normalize_beast_group_type_id(
+                    parse_int_attr(type_node, ("ID", "TypeID"), 0)
+                )
+                levels = parse_int_list_attr(type_node.get("Lv", "") or "")
+                levels = tuple(level for level in levels if level > 0)
+                if type_id <= 0 or not levels:
+                    continue
+                levels_by_map_type[(map_id, type_id)] = levels
+                levels_by_type.setdefault(type_id, set()).update(levels)
+                map_types = types_by_map.setdefault(map_id, [])
+                if type_id not in map_types:
+                    map_types.append(type_id)
+    except (ET.ParseError, OSError, ValueError) as exc:
+        logging.warning("failed to load map monster levels %s: %s", xml_path, exc)
+
+
 def get_map_monster_level_map() -> Dict[Tuple[int, int], Tuple[int, ...]]:
     global _MAP_MONSTER_LEVELS, _MONSTER_LEVELS_BY_TYPE
     global _MAP_RANDOM_MONSTER_TYPES, _MAP_RANDOM_MONSTER_COUNTS, _MAP_RANDOM_WALK_STEPS
@@ -8872,36 +8915,15 @@ def get_map_monster_level_map() -> Dict[Tuple[int, int], Tuple[int, ...]]:
     types_by_map: Dict[int, List[int]] = {}
     count_ranges_by_map: Dict[int, Tuple[int, int]] = {}
     walk_steps_by_map: Dict[int, Tuple[int, int]] = {}
-    if os.path.exists(MYMAPS_XML_PATH):
-        try:
-            root = ET.parse(MYMAPS_XML_PATH).getroot()
-            for map_node in root.findall("Map"):
-                map_id = parse_int_attr(map_node, ("ID", "MapID"), 0)
-                if map_id <= 0:
-                    continue
-                base_step = max(0, parse_int_attr(map_node, ("BasicValue",), 0))
-                random_step = max(0, parse_int_attr(map_node, ("RandomValue",), 0))
-                if base_step > 0 or random_step > 0:
-                    walk_steps_by_map[map_id] = (base_step, random_step)
-                min_count = max(1, parse_int_attr(map_node, ("MinBeastCnt",), DEFAULT_BATTLE_MONSTER_COUNT))
-                max_count = max(min_count, parse_int_attr(map_node, ("MaxBeastCnt",), min_count))
-                count_ranges_by_map[map_id] = (
-                    min(len(BATTLE_OPPONENT_POSITIONS), min_count),
-                    min(len(BATTLE_OPPONENT_POSITIONS), max_count),
-                )
-                for type_node in map_node.findall("Type"):
-                    type_id = normalize_beast_group_type_id(
-                        parse_int_attr(type_node, ("ID", "TypeID"), 0)
-                    )
-                    levels = parse_int_list_attr(type_node.get("Lv", "") or "")
-                    levels = tuple(level for level in levels if level > 0)
-                    if type_id <= 0 or not levels:
-                        continue
-                    levels_by_map_type[(map_id, type_id)] = levels
-                    levels_by_type.setdefault(type_id, set()).update(levels)
-                    types_by_map.setdefault(map_id, []).append(type_id)
-        except (ET.ParseError, OSError, ValueError) as exc:
-            logging.warning("failed to load map monster levels %s: %s", MYMAPS_XML_PATH, exc)
+    for xml_path in (MYMAPS_XML_PATH, MAP_XML_INFO_XML_PATH):
+        load_map_monster_level_config(
+            xml_path,
+            levels_by_map_type,
+            levels_by_type,
+            types_by_map,
+            count_ranges_by_map,
+            walk_steps_by_map,
+        )
 
     _MAP_MONSTER_LEVELS = levels_by_map_type
     _MONSTER_LEVELS_BY_TYPE = {
